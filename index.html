@@ -103,7 +103,7 @@
       gap: 8px;
     }
     .modes, .add-row, .office-src-row { display: grid; gap: 6px; }
-    .modes { grid-template-columns: repeat(4, 1fr); }
+    .modes { grid-template-columns: repeat(5, 1fr); }
     .add-row { grid-template-columns: repeat(3, 1fr); }
     .office-src-row { grid-template-columns: repeat(2, 1fr); }
     .mode-btn, .add-btn, .chip-btn, .src-btn {
@@ -111,11 +111,12 @@
       color: var(--text);
       border: 1px solid rgba(255,255,255,0.16);
       border-radius: 9px;
-      padding: 8px 4px;
-      font-size: 11px;
+      padding: 8px 3px;
+      font-size: 10.5px;
       font-weight: 600;
       cursor: pointer;
       text-align: center;
+      line-height: 1.2;
     }
     .mode-btn.active, .add-btn.active, .src-btn.active {
       background: var(--accent);
@@ -135,7 +136,7 @@
     <div class="hud-top">
       <div class="badge" id="infoBadge">
         <strong>Сферична лінза</strong>
-        Вузький чіткий центр; сильне бокове розмиття по краях
+        Чітко в центрі кола; поза колом — розмиття без двоїння
       </div>
       <div class="top-actions">
         <button class="btn-icon active" id="camBtn">Увімкнути камеру</button>
@@ -154,6 +155,7 @@
       <button class="mode-btn" data-mode="as">Асферична</button>
       <button class="mode-btn" data-mode="clearview">ClearView</button>
       <button class="mode-btn" data-mode="office">Офісна</button>
+      <button class="mode-btn" data-mode="reading">Для читання</button>
     </div>
 
     <div class="office-src-row hidden" id="officeSrcRow">
@@ -162,14 +164,14 @@
     </div>
 
     <div class="add-row hidden" id="addRow">
-      <button class="add-btn active" data-add="1.0">Add +1.00 (широка)</button>
-      <button class="add-btn" data-add="1.75">Add +1.75 (вужча)</button>
-      <button class="add-btn" data-add="2.25">Add +2.25 (вузька)</button>
+      <button class="add-btn active" data-add="1.0">Add +1.00</button>
+      <button class="add-btn" data-add="1.75">Add +1.75</button>
+      <button class="add-btn" data-add="2.25">Add +2.25</button>
     </div>
 
     <div class="row">
       <span>Розмиття</span>
-      <input type="range" id="strength" min="0.5" max="1.8" step="0.1" value="1.35" />
+      <input type="range" id="strength" min="0.5" max="1.8" step="0.1" value="1.3" />
       <button class="chip-btn active" id="guideToggle">Талія</button>
       <button class="chip-btn" id="splitToggle">50/50</button>
     </div>
@@ -214,10 +216,11 @@
     let stream = null;
 
     const MODE_INFO = {
-      sph: ['Сферична лінза', 'Вузький чіткий центр; сильне розмиття та аберації по краях'],
-      as: ['Асферична лінза', 'Чітка зона ширша, але бокові зони все одно розмиті'],
-      clearview: ['ZEISS ClearView FreeForm', 'Рівна чіткість по всій поверхні лінзи без бокових провалів'],
-      office: ['ZEISS Office Lens (талія)', 'Коридор чіткості між бічними зонами розмиття']
+      sph: ['Сферична лінза', 'Чітко в центрі кола; поза колом — виражене розмиття'],
+      as: ['Асферична лінза', 'Чітка зона ширша; розмиття по краях м\'якше'],
+      clearview: ['ZEISS ClearView FreeForm', 'Рівна чіткість по всій поверхні лінзи'],
+      office: ['ZEISS Office Lens (талія)', 'Коридор звужується зі зростанням Add'],
+      reading: ['Окуляри для читання', 'Чітко лише внизу (текст); ПК і людина розмиті як +6…+8 D']
     };
 
     function updateBadge(note = '') {
@@ -279,92 +282,78 @@
       });
     }
 
-    // Офісна сцена: людина за столом, ноутбук зліва, планшет і документи внизу
+    // Статична сцена офісу: внизу текст у руках, у центрі ПК, вгорі за ПК — людина
     function drawOfficeScene(w, h) {
       const bg = srcCtx.createLinearGradient(0, 0, 0, h);
       bg.addColorStop(0, '#cfd6de');
-      bg.addColorStop(0.52, '#dfe4ea');
-      bg.addColorStop(1, '#c3c9d1');
+      bg.addColorStop(0.55, '#dfe5ec');
+      bg.addColorStop(1, '#c2c9d2');
       srcCtx.fillStyle = bg;
       srcCtx.fillRect(0, 0, w, h);
 
-      // Людина за столом (верх)
-      const cx = w * 0.52;
-      srcCtx.fillStyle = '#eef2f6';
+      // Верхня зона: людина за комп'ютером
+      const cx = w * 0.5;
+      srcCtx.fillStyle = '#3b4f6b';
       srcCtx.beginPath();
-      srcCtx.ellipse(cx, h * 0.24, w * 0.34, h * 0.24, 0, Math.PI, 0);
+      srcCtx.ellipse(cx, h * 0.27, w * 0.26, h * 0.16, 0, Math.PI, 0);
       srcCtx.fill();
-      srcCtx.fillStyle = '#e2b99b';
+      srcCtx.fillStyle = '#e5bc9c';
       srcCtx.beginPath();
-      srcCtx.arc(cx, h * 0.05, Math.min(w, h) * 0.12, 0, Math.PI * 2);
+      srcCtx.arc(cx, h * 0.13, Math.min(w, h) * 0.085, 0, Math.PI * 2);
       srcCtx.fill();
+      srcCtx.fillStyle = '#1e293b';
+      srcCtx.font = `600 ${Math.max(12, Math.round(w * 0.032))}px sans-serif`;
+      srcCtx.textAlign = 'center';
+      srcCtx.fillText('Співрозмовник за ПК', cx, h * 0.045);
 
       // Стіл
-      srcCtx.fillStyle = '#d5dadf';
-      srcCtx.fillRect(0, h * 0.36, w, h * 0.64);
+      srcCtx.fillStyle = '#cbd2da';
+      srcCtx.fillRect(0, h * 0.58, w, h * 0.42);
 
-      // Документи праворуч
-      srcCtx.fillStyle = '#f8fafc';
-      srcCtx.fillRect(w * 0.56, h * 0.39, w * 0.36, h * 0.22);
-      srcCtx.fillStyle = '#64748b';
-      for (let i = 0; i < 5; i++) {
-        srcCtx.fillRect(w * 0.59, h * 0.43 + i * (h * 0.032), w * (0.20 + (i % 2) * 0.08), 3);
-      }
-
-      // Ноутбук зліва
-      srcCtx.fillStyle = '#1e293b';
-      srcCtx.beginPath();
-      srcCtx.moveTo(w * 0.03, h * 0.27);
-      srcCtx.lineTo(w * 0.42, h * 0.41);
-      srcCtx.lineTo(w * 0.39, h * 0.78);
-      srcCtx.lineTo(w * 0.01, h * 0.66);
-      srcCtx.closePath();
-      srcCtx.fill();
-
-      srcCtx.fillStyle = '#e2e8f0';
-      srcCtx.beginPath();
-      srcCtx.moveTo(w * 0.06, h * 0.31);
-      srcCtx.lineTo(w * 0.38, h * 0.43);
-      srcCtx.lineTo(w * 0.36, h * 0.65);
-      srcCtx.lineTo(w * 0.04, h * 0.54);
-      srcCtx.closePath();
-      srcCtx.fill();
-
-      srcCtx.fillStyle = '#0f62fe';
-      srcCtx.fillRect(w * 0.14, h * 0.46, w * 0.14, h * 0.05);
-
-      // Клавіатура ноутбука
-      srcCtx.fillStyle = '#334155';
-      srcCtx.beginPath();
-      srcCtx.moveTo(w * 0.01, h * 0.66);
-      srcCtx.lineTo(w * 0.39, h * 0.78);
-      srcCtx.lineTo(w * 0.26, h * 0.96);
-      srcCtx.lineTo(0, h * 0.84);
-      srcCtx.closePath();
-      srcCtx.fill();
-
-      // Планшет по центру внизу (текст / звіт)
-      const tw = w * 0.34, th = h * 0.38;
-      const tx = w * 0.37, ty = h * 0.56;
+      // Середня зона: монітор ПК
+      const mw = w * 0.54, mh = h * 0.23;
+      const mx = (w - mw) * 0.5, my = h * 0.34;
       srcCtx.fillStyle = '#0f172a';
-      srcCtx.fillRect(tx, ty, tw, th);
+      srcCtx.fillRect(mx - 4, my - 4, mw + 8, mh + 8);
       srcCtx.fillStyle = '#f8fafc';
-      srcCtx.fillRect(tx + 8, ty + 8, tw - 16, th - 16);
-      srcCtx.fillStyle = '#1e293b';
-      srcCtx.fillRect(tx + 16, ty + 20, tw * 0.55, 8);
-      srcCtx.fillStyle = '#38bdf8';
-      srcCtx.fillRect(tx + 16, ty + 40, tw - 32, th * 0.22);
-      srcCtx.fillStyle = '#475569';
+      srcCtx.fillRect(mx, my, mw, mh);
+      srcCtx.fillStyle = '#0078d7';
+      srcCtx.fillRect(mx + 10, my + 10, mw - 20, mh * 0.22);
+      srcCtx.fillStyle = '#334155';
       for (let i = 0; i < 4; i++) {
-        srcCtx.fillRect(tx + 16, ty + th * 0.62 + i * 12, tw * (0.5 + (i % 2) * 0.25), 4);
+        srcCtx.fillRect(mx + 14, my + mh * 0.42 + i * (mh * 0.12), mw * (0.55 + (i % 2) * 0.2), 5);
       }
+      srcCtx.fillStyle = '#475569';
+      srcCtx.fillRect(cx - w * 0.04, my + mh + 4, w * 0.08, h * 0.035);
 
-      // Логотип ZEISS у правому кутку як орієнтир
-      srcCtx.fillStyle = '#111827';
-      srcCtx.fillRect(w - 64, h * 0.33, 52, 18);
-      srcCtx.fillStyle = '#fff';
-      srcCtx.font = '700 10px sans-serif';
-      srcCtx.fillText('ZEISS', w - 53, h * 0.33 + 12);
+      // Нижня зона: текст у руках
+      const pw = w * 0.72, ph = h * 0.25;
+      const px = (w - pw) * 0.5, py = h * 0.69;
+      srcCtx.fillStyle = '#ffffff';
+      srcCtx.fillRect(px, py, pw, ph);
+      srcCtx.strokeStyle = '#94a3b8';
+      srcCtx.lineWidth = 2;
+      srcCtx.strokeRect(px, py, pw, ph);
+
+      srcCtx.fillStyle = '#0f172a';
+      srcCtx.textAlign = 'left';
+      srcCtx.font = `700 ${Math.max(12, Math.round(w * 0.032))}px sans-serif`;
+      srcCtx.fillText('Текст у руках (40 см)', px + 14, py + 24);
+      srcCtx.fillStyle = '#334155';
+      srcCtx.font = `${Math.max(10, Math.round(w * 0.025))}px sans-serif`;
+      const lines = [
+        'Офісна лінза забезпечує комфортне читання',
+        'та перехід погляду на монітор ПК і людину.',
+        'Зі зростанням Add коридор («талія») звужується.'
+      ];
+      lines.forEach((ln, i) => srcCtx.fillText(ln, px + 14, py + 50 + i * 20));
+
+      // Руки, що тримають аркуш
+      srcCtx.fillStyle = '#e5bc9c';
+      srcCtx.beginPath();
+      srcCtx.ellipse(px + 14, py + ph * 0.72, w * 0.07, h * 0.06, -0.3, 0, Math.PI * 2);
+      srcCtx.ellipse(px + pw - 14, py + ph * 0.72, w * 0.07, h * 0.06, 0.3, 0, Math.PI * 2);
+      srcCtx.fill();
     }
 
     function drawCoverVideo(w, h) {
@@ -378,26 +367,63 @@
       srcCtx.drawImage(video, dx, dy, dw, dh);
     }
 
-    // Координати лівої та правої межі "талії" (як червоний контур на референсі)
     function waistBounds(yNorm, addVal) {
-      // Ширина талії залежить від Add: +1.00 ширше, +1.75 вужче, +2.25 найвужче
-      const addFactor = addVal <= 1.0 ? 1.0 : addVal <= 1.75 ? 0.64 : 0.40;
-      const centerHalf = 0.19 * addFactor;
-      const topExpand = 0.22 * (0.65 + 0.35 * addFactor);
-      const botExpand = 0.26 * (0.65 + 0.35 * addFactor);
+      const addFactor = addVal <= 1.0 ? 1.0 : addVal <= 1.75 ? 0.62 : 0.38;
+      const centerHalf = 0.21 * addFactor;
+      const topExpand = 0.20 * (0.6 + 0.4 * addFactor);
+      const botExpand = 0.25 * (0.6 + 0.4 * addFactor);
 
-      const tTop = Math.pow(Math.max(0, 0.45 - yNorm), 1.45);
-      const tBot = Math.pow(Math.max(0, yNorm - 0.45), 1.35);
+      const tTop = Math.pow(Math.max(0, 0.45 - yNorm), 1.4);
+      const tBot = Math.pow(Math.max(0, yNorm - 0.45), 1.3);
 
       const halfW = centerHalf + tTop * topExpand + tBot * botExpand;
-      const cx = 0.50 + (yNorm - 0.5) * 0.06; // легкий природний зсув коридору
-      return [cx - halfW, cx + halfW];
+      return [0.5 - halfW, 0.5 + halfW];
     }
 
     function renderMode(targetCtx, w, h, mode, strength) {
       srcCanvas.width = w; srcCanvas.height = h;
       blurCanvas.width = w; blurCanvas.height = h;
       maskCanvas.width = w; maskCanvas.height = h;
+
+      if (mode === 'reading') {
+        // Статична сцена: чітко лише внизу (для читання), ПК та людина сильно розмиті (+6…+8 D)
+        drawOfficeScene(w, h);
+        targetCtx.drawImage(srcCanvas, 0, 0, w, h);
+
+        const nearBlurPx = Math.max(24, Math.round(Math.min(w, h) * 0.065 * strength));
+        blurCtx.clearRect(0, 0, w, h);
+        blurCtx.filter = `blur(${nearBlurPx}px)`;
+        blurCtx.drawImage(srcCanvas, 0, 0, w, h);
+        blurCtx.filter = 'none';
+
+        maskCtx.clearRect(0, 0, w, h);
+        const grad = maskCtx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.54, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.67, 'rgba(255,255,255,0.22)');
+        grad.addColorStop(0.75, 'rgba(255,255,255,0)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        maskCtx.fillStyle = grad;
+        maskCtx.fillRect(0, 0, w, h);
+
+        blurCtx.globalCompositeOperation = 'destination-in';
+        blurCtx.drawImage(maskCanvas, 0, 0);
+        blurCtx.globalCompositeOperation = 'source-over';
+        targetCtx.drawImage(blurCanvas, 0, 0);
+
+        if (showGuides) {
+          targetCtx.save();
+          targetCtx.strokeStyle = 'rgba(255,255,255,0.55)';
+          targetCtx.setLineDash([6, 5]);
+          targetCtx.lineWidth = 1.5;
+          targetCtx.beginPath();
+          targetCtx.moveTo(w * 0.08, h * 0.65);
+          targetCtx.lineTo(w * 0.92, h * 0.65);
+          targetCtx.stroke();
+          targetCtx.restore();
+        }
+        return;
+      }
 
       if (sourceType === 'camera' && video.readyState >= 2) {
         drawCoverVideo(w, h);
@@ -420,7 +446,7 @@
 
         maskCtx.clearRect(0, 0, w, h);
         maskCtx.save();
-        maskCtx.fillStyle = '#000';
+        maskCtx.fillStyle = '#fff';
         maskCtx.fillRect(0, 0, w, h);
 
         const steps = 40;
@@ -428,18 +454,17 @@
         maskCtx.beginPath();
         for (let i = 0; i <= steps; i++) {
           const yNorm = i / steps;
-          const [l, r] = waistBounds(yNorm, officeAdd);
-          const x = l * w;
-          const y = yNorm * h;
+          const [l] = waistBounds(yNorm, officeAdd);
+          const x = l * w, y = yNorm * h;
           if (i === 0) maskCtx.moveTo(x, y); else maskCtx.lineTo(x, y);
         }
         for (let i = steps; i >= 0; i--) {
           const yNorm = i / steps;
-          const [l, r] = waistBounds(yNorm, officeAdd);
+          const [, r] = waistBounds(yNorm, officeAdd);
           maskCtx.lineTo(r * w, yNorm * h);
         }
         maskCtx.closePath();
-        maskCtx.filter = `blur(${Math.round(w * 0.045)}px)`;
+        maskCtx.filter = `blur(${Math.round(w * 0.04)}px)`;
         maskCtx.fill();
         maskCtx.filter = 'none';
         maskCtx.restore();
@@ -448,27 +473,6 @@
         blurCtx.drawImage(maskCanvas, 0, 0);
         blurCtx.globalCompositeOperation = 'source-over';
         targetCtx.drawImage(blurCanvas, 0, 0);
-
-        // Легкий серпанок у бокових зонах аберацій
-        targetCtx.save();
-        targetCtx.beginPath();
-        for (let i = 0; i <= steps; i++) {
-          const yNorm = i / steps;
-          const [l] = waistBounds(yNorm, officeAdd);
-          const x = l * w;
-          const y = yNorm * h;
-          if (i === 0) targetCtx.moveTo(x, y); else targetCtx.lineTo(x, y);
-        }
-        for (let i = steps; i >= 0; i--) {
-          const yNorm = i / steps;
-          const [, r] = waistBounds(yNorm, officeAdd);
-          targetCtx.lineTo(r * w, yNorm * h);
-        }
-        targetCtx.closePath();
-        targetCtx.rect(w, 0, -w, h);
-        targetCtx.fillStyle = `rgba(226, 232, 240, ${Math.min(0.32, 0.18 * strength)})`;
-        targetCtx.fill('evenodd');
-        targetCtx.restore();
 
         if (showGuides) {
           targetCtx.save();
@@ -497,37 +501,39 @@
         return;
       }
 
-      // Сферична та Асферична: чіткий центр, м'яке боке-розмиття по периферії
+      // Сферична / Асферична
       const isSph = mode === 'sph';
-      const blurPx = Math.round((isSph ? 28 : 15) * strength);
-      const innerR = Math.min(w, h) * (isSph ? 0.16 : 0.31);
-      const outerR = Math.max(w, h) * (isSph ? 0.52 : 0.76);
+      const blurPx = Math.round((isSph ? 26 : 14) * strength);
+      const minSide = Math.min(w, h);
+      const sharpR = minSide * (isSph ? 0.24 : 0.36);
+      const fullBlurR = minSide * (isSph ? 0.44 : 0.62);
 
       targetCtx.drawImage(srcCanvas, 0, 0, w, h);
 
       blurCtx.clearRect(0, 0, w, h);
       blurCtx.filter = `blur(${blurPx}px)`;
-      const zoom = isSph ? 1.04 : 1.015;
-      blurCtx.drawImage(srcCanvas, (w - w * zoom) * 0.5, (h - h * zoom) * 0.5, w * zoom, h * zoom);
+      blurCtx.drawImage(srcCanvas, 0, 0, w, h);
       blurCtx.filter = 'none';
 
-      const grad = blurCtx.createRadialGradient(w * 0.5, h * 0.5, innerR, w * 0.5, h * 0.5, outerR);
+      maskCtx.clearRect(0, 0, w, h);
+      const grad = maskCtx.createRadialGradient(w * 0.5, h * 0.5, sharpR, w * 0.5, h * 0.5, fullBlurR);
       grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(0.55, `rgba(0,0,0,${isSph ? 0.86 : 0.50})`);
+      grad.addColorStop(0.65, `rgba(0,0,0,${isSph ? 0.85 : 0.45})`);
       grad.addColorStop(1, 'rgba(0,0,0,1)');
+      maskCtx.fillStyle = grad;
+      maskCtx.fillRect(0, 0, w, h);
 
       blurCtx.globalCompositeOperation = 'destination-in';
-      blurCtx.fillStyle = grad;
-      blurCtx.fillRect(0, 0, w, h);
+      blurCtx.drawImage(maskCanvas, 0, 0);
       blurCtx.globalCompositeOperation = 'source-over';
       targetCtx.drawImage(blurCanvas, 0, 0);
 
       if (showGuides) {
         targetCtx.save();
-        targetCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+        targetCtx.strokeStyle = 'rgba(255,255,255,0.55)';
         targetCtx.lineWidth = 1.5;
         targetCtx.beginPath();
-        targetCtx.arc(w * 0.5, h * 0.5, Math.min(w, h) * 0.42, 0, Math.PI * 2);
+        targetCtx.arc(w * 0.5, h * 0.5, sharpR, 0, Math.PI * 2);
         targetCtx.stroke();
         targetCtx.restore();
       }
