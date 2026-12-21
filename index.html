@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ZEISS Lens Simulator</title>
+  <title>ZEISS Lens Simulator v2</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
-      --bg: #0c0f14;
-      --panel: rgba(18, 22, 30, 0.92);
+      --bg: #0b0e14;
+      --panel: rgba(16, 20, 29, 0.94);
       --accent: #0078d7;
       --text: #f3f6fa;
       --muted: #9aa7b8;
@@ -38,20 +38,19 @@
       height: 100%;
       object-fit: cover;
     }
-    /* Шторка сравнения */
+    video { opacity: 0; pointer-events: none; }
     .split-line {
       position: absolute;
       top: 0; bottom: 0;
       width: 2px;
       background: #fff;
-      box-shadow: 0 0 10px rgba(0,0,0,0.8);
+      box-shadow: 0 0 10px rgba(0,0,0,0.85);
       z-index: 5;
       touch-action: none;
     }
     .split-knob {
       position: absolute;
-      top: 50%;
-      left: 50%;
+      top: 50%; left: 50%;
       transform: translate(-50%, -50%);
       width: 38px; height: 38px;
       border-radius: 50%;
@@ -64,7 +63,7 @@
     }
     .hud-top {
       position: absolute;
-      top: 12px; left: 12px; right: 12px;
+      top: 10px; left: 10px; right: 10px;
       z-index: 6;
       display: flex;
       justify-content: space-between;
@@ -74,71 +73,68 @@
     }
     .badge {
       background: var(--panel);
-      border: 1px solid rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.14);
       border-radius: 12px;
-      padding: 8px 12px;
-      font-size: 12px;
+      padding: 8px 11px;
+      font-size: 11.5px;
       line-height: 1.35;
-      max-width: 78%;
+      max-width: 74%;
       backdrop-filter: blur(8px);
     }
     .badge strong { display: block; font-size: 13px; margin-bottom: 2px; }
+    .top-actions { display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
     .btn-icon {
-      pointer-events: auto;
       background: var(--panel);
       color: var(--text);
-      border: 1px solid rgba(255,255,255,0.18);
-      border-radius: 12px;
-      padding: 8px 10px;
-      font-size: 12px;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 11px;
       cursor: pointer;
+      white-space: nowrap;
     }
+    .btn-icon.active { border-color: #4da3ff; background: rgba(0,120,215,0.35); }
     .controls {
       background: var(--panel);
-      border-top: 1px solid rgba(255,255,255,0.1);
-      padding: 10px 12px 14px;
+      border-top: 1px solid rgba(255,255,255,0.12);
+      padding: 9px 10px 12px;
       z-index: 7;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
-    .modes {
+    .modes, .add-row, .sub-row {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
       gap: 6px;
-      margin-bottom: 10px;
     }
-    .mode-btn {
+    .modes { grid-template-columns: repeat(4, 1fr); }
+    .add-row { grid-template-columns: repeat(3, 1fr); }
+    .sub-row { grid-template-columns: 1fr 1fr auto auto; align-items: center; }
+    .mode-btn, .add-btn, .chip-btn {
       background: rgba(255,255,255,0.06);
       color: var(--text);
-      border: 1px solid rgba(255,255,255,0.12);
-      border-radius: 10px;
-      padding: 8px 4px;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 9px;
+      padding: 7px 4px;
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
       text-align: center;
     }
-    .mode-btn.active {
+    .mode-btn.active, .add-btn.active {
       background: var(--accent);
-      border-color: #4da3ff;
+      border-color: #5cb0ff;
     }
+    .chip-btn.active { border-color: #5cb0ff; color: #fff; background: rgba(0,120,215,0.28); }
     .row {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      font-size: 12px;
+      gap: 8px;
+      font-size: 11px;
       color: var(--muted);
     }
     input[type="range"] { flex: 1; }
-    .toggle-split {
-      background: rgba(255,255,255,0.08);
-      color: var(--text);
-      border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 8px;
-      padding: 5px 9px;
-      font-size: 11px;
-      cursor: pointer;
-    }
-    .toggle-split.active { border-color: #4da3ff; color: #fff; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
@@ -148,10 +144,13 @@
 
     <div class="hud-top">
       <div class="badge" id="infoBadge">
-        <strong>ZEISS ClearView FreeForm</strong>
-        Четкое зрение по всей линзе (700 точек оптимизации)
+        <strong>Сферическая линза</strong>
+        Узкий резкий центр; сильная дисторсия и размытие по краям
       </div>
-      <button class="btn-icon" id="switchCam">Камера</button>
+      <div class="top-actions">
+        <button class="btn-icon active" id="srcToggle">Источник: Камера</button>
+        <button class="btn-icon" id="switchCam">Камера: Тыл</button>
+      </div>
     </div>
 
     <div class="split-line" id="splitLine" style="left: 50%; display: none;">
@@ -161,15 +160,23 @@
 
   <div class="controls">
     <div class="modes">
-      <button class="mode-btn" data-mode="sph">Сфера</button>
+      <button class="mode-btn active" data-mode="sph">Сфера</button>
       <button class="mode-btn" data-mode="as">Асферика</button>
-      <button class="mode-btn active" data-mode="clearview">ClearView</button>
-      <button class="mode-btn" data-mode="office">Office Room</button>
+      <button class="mode-btn" data-mode="clearview">ClearView</button>
+      <button class="mode-btn" data-mode="office">Office Lens</button>
     </div>
+
+    <div class="add-row hidden" id="addRow">
+      <button class="add-btn active" data-add="1.0">Add +1.00 (широко)</button>
+      <button class="add-btn" data-add="1.75">Add +1.75 (уже)</button>
+      <button class="add-btn" data-add="2.25">Add +2.25 (узко)</button>
+    </div>
+
     <div class="row">
-      <span>Сила</span>
-      <input type="range" id="strength" min="0.3" max="1.6" step="0.1" value="1.0" />
-      <button class="toggle-split" id="splitToggle">Шторка 50/50</button>
+      <span>Аберрации</span>
+      <input type="range" id="strength" min="0.5" max="1.8" step="0.1" value="1.25" />
+      <button class="chip-btn" id="guideToggle">Коридор</button>
+      <button class="chip-btn" id="splitToggle">50/50</button>
     </div>
   </div>
 
@@ -180,25 +187,40 @@
     const video = document.getElementById('video');
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d');
-    const offCanvas = document.createElement('canvas');
-    const offCtx = offCanvas.getContext('2d');
+
+    // Вспомогательные буферы
+    const srcCanvas = document.createElement('canvas');
+    const srcCtx = srcCanvas.getContext('2d');
+    const blurCanvas = document.createElement('canvas');
+    const blurCtx = blurCanvas.getContext('2d');
+    const demoCanvas = document.createElement('canvas');
+    const demoCtx = demoCanvas.getContext('2d');
+    const splitCanvas = document.createElement('canvas');
+    const splitCtx = splitCanvas.getContext('2d');
 
     const badge = document.getElementById('infoBadge');
-    const splitLine = document.getElementById('splitLine');
+    const srcToggle = document.getElementById('srcToggle');
+    const switchCamBtn = document.getElementById('switchCam');
+    const addRow = document.getElementById('addRow');
+    const guideToggle = document.getElementById('guideToggle');
     const splitToggle = document.getElementById('splitToggle');
+    const splitLine = document.getElementById('splitLine');
     const strengthInput = document.getElementById('strength');
 
+    let sourceType = 'camera'; // 'camera' | 'demo'
     let facingMode = 'environment';
-    let currentMode = 'clearview';
+    let currentMode = 'sph';
+    let officeAdd = 1.0;
+    let showGuides = true;
     let splitEnabled = false;
     let splitRatio = 0.5;
     let stream = null;
 
-    const DESCRIPTIONS = {
-      sph: ['Сферическая линза', 'Резкий только узкий центр; по бокам — аберрации и размытие'],
-      as: ['Асферическая линза', 'Зона четкости шире, но края и углы все еще теряют резкость'],
-      clearview: ['ZEISS ClearView FreeForm', 'Четкое зрение по всей поверхности линзы без боковых провалов'],
-      office: ['ZEISS Office Lens (Room)', 'Низ — текст, центр — монитор, верх — кабинет/собеседник (до 4 м)']
+    const MODE_INFO = {
+      sph: ['Сферическая линза', 'Резкий центр; выраженная дисторсия ("бочка"), хроматика и размытие по краям'],
+      as: ['Асферическая линза', 'Центр шире, но края и углы всё еще теряют резкость и слегка искажаются'],
+      clearview: ['ZEISS ClearView FreeForm', 'Четкое, ровное изображение почти по всей площади линзы'],
+      office: ['ZEISS Office Lens (талия)', 'Вертикальный коридор: низ — текст, центр — ПК, верх — человек/зал']
     };
 
     async function startCamera() {
@@ -210,73 +232,217 @@
         });
         video.srcObject = stream;
       } catch (e) {
-        badge.innerHTML = '<strong>Ошибка камеры</strong>Разрешите доступ к камере по HTTPS';
+        sourceType = 'demo';
+        srcToggle.textContent = 'Источник: Картинка';
+        badge.innerHTML = '<strong>Камера недоступна</strong>Включена демо-сцена кабинета (проверьте HTTPS и разрешения)';
       }
     }
 
-    function drawSimulated(targetCtx, w, h, mode, strength) {
-      targetCtx.clearRect(0, 0, w, h);
-      targetCtx.drawImage(video, 0, 0, w, h);
+    // Демо-картинка кабинета: текст внизу, монитор в центре, человек за ним + контекст смотрящего
+    function drawDemoScene(w, h) {
+      demoCanvas.width = w; demoCanvas.height = h;
+      const g = demoCtx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#1a2433');
+      g.addColorStop(0.55, '#253142');
+      g.addColorStop(1, '#141922');
+      demoCtx.fillStyle = g;
+      demoCtx.fillRect(0, 0, w, h);
+
+      // Человек за компьютером (верх/даль)
+      const cx = w * 0.5, headY = h * 0.24;
+      demoCtx.fillStyle = '#3b4d66';
+      demoCtx.beginPath();
+      demoCtx.ellipse(cx, headY + h * 0.14, w * 0.19, h * 0.12, 0, Math.PI, 0);
+      demoCtx.fill();
+      demoCtx.fillStyle = '#e2b89b';
+      demoCtx.beginPath();
+      demoCtx.arc(cx, headY, Math.min(w, h) * 0.075, 0, Math.PI * 2);
+      demoCtx.fill();
+      demoCtx.fillStyle = '#fff';
+      demoCtx.font = `600 ${Math.max(12, w * 0.028)}px sans-serif`;
+      demoCtx.textAlign = 'center';
+      demoCtx.fillText('Собеседник / кабинет (2–4 м)', cx, h * 0.11);
+
+      // Монитор (центр)
+      const mw = w * 0.54, mh = h * 0.22;
+      const mx = (w - mw) / 2, my = h * 0.40;
+      demoCtx.fillStyle = '#0f141c';
+      demoCtx.strokeStyle = '#6c829f';
+      demoCtx.lineWidth = 3;
+      demoCtx.fillRect(mx, my, mw, mh);
+      demoCtx.strokeRect(mx, my, mw, mh);
+      demoCtx.fillStyle = '#7cc4ff';
+      demoCtx.font = `700 ${Math.max(13, w * 0.032)}px monospace`;
+      demoCtx.fillText('ПК / ТАБЛИЦА (70–90 см)', cx, my + mh * 0.42);
+      demoCtx.fillStyle = '#dce7f5';
+      demoCtx.font = `${Math.max(11, w * 0.024)}px sans-serif`;
+      demoCtx.fillText('Строка 1: Острота зрения 1.0  |  Строка 2: Контраст', cx, my + mh * 0.72);
+
+      // Лист с текстом внизу (40 см)
+      const pw = w * 0.78, ph = h * 0.22;
+      const px = (w - pw) / 2, py = h * 0.71;
+      demoCtx.fillStyle = '#f4f6f9';
+      demoCtx.fillRect(px, py, pw, ph);
+      demoCtx.fillStyle = '#111827';
+      demoCtx.textAlign = 'left';
+      demoCtx.font = `700 ${Math.max(12, w * 0.028)}px sans-serif`;
+      demoCtx.fillText('Текст вблизи (40 см) — мелкий шрифт', px + 14, py + 26);
+      demoCtx.font = `${Math.max(10, w * 0.022)}px sans-serif`;
+      const lines = [
+        'Рецепт: проверка комфорта чтения и аккомодации.',
+        'Офисная линза сохраняет четкость при переходе взгляд-текст.',
+        'Сравните ширину коридора при Add +1.00, +1.75 и +2.25.'
+      ];
+      lines.forEach((ln, i) => demoCtx.fillText(ln, px + 14, py + 52 + i * 22));
+
+      // Небольшой «отраженный» силуэт смотрящего в углу
+      demoCtx.save();
+      demoCtx.globalAlpha = 0.22;
+      demoCtx.fillStyle = '#9ec5ff';
+      demoCtx.beginPath();
+      demoCtx.arc(w * 0.88, h * 0.88, Math.min(w, h) * 0.06, 0, Math.PI * 2);
+      demoCtx.fill();
+      demoCtx.restore();
+    }
+
+    // Радиальная дисторсия (имитация "бочки" / боковых искажений)
+    function drawDistorted(targetCtx, source, w, h, k, chromaShift = 0) {
+      const cols = 22;
+      const rows = 22;
+      const cw = w / cols;
+      const ch = h / rows;
+
+      function warp(nx, ny) {
+        const dx = nx - 0.5;
+        const dy = ny - 0.5;
+        const r2 = dx * dx + dy * dy;
+        const factor = 1 + k * r2;
+        return [0.5 + dx * factor, 0.5 + dy * factor];
+      }
+
+      for (let iy = 0; iy < rows; iy++) {
+        for (let ix = 0; ix < cols; ix++) {
+          const u0 = ix / cols, v0 = iy / rows;
+          const u1 = (ix + 1) / cols, v1 = (iy + 1) / rows;
+          const [wu0, wv0] = warp(u0, v0);
+          const [wu1, wv1] = warp(u1, v1);
+
+          const sx = wu0 * w;
+          const sy = wv0 * h;
+          const sw = Math.max(1, (wu1 - wu0) * w);
+          const sh = Math.max(1, (wv1 - wv0) * h);
+
+          const dx = ix * cw;
+          const dy = iy * ch;
+
+          if (chromaShift > 0) {
+            const dist = Math.hypot((ix + 0.5) / cols - 0.5, (iy + 0.5) / rows - 0.5);
+            const shift = dist * chromaShift;
+            targetCtx.globalAlpha = 0.25;
+            targetCtx.drawImage(source, sx - shift, sy, sw, sh, dx, dy, cw + 0.6, ch + 0.6);
+            targetCtx.globalAlpha = 1;
+          }
+          targetCtx.drawImage(source, sx, sy, sw, sh, dx, dy, cw + 0.6, ch + 0.6);
+        }
+      }
+    }
+
+    function getOfficeHalfWidth(addVal) {
+      // Чем выше аддидация, тем уже коридор ("талия")
+      if (addVal <= 1.0) return 0.26;
+      if (addVal <= 1.75) return 0.16;
+      return 0.095;
+    }
+
+    function renderMode(targetCtx, w, h, mode, strength) {
+      srcCanvas.width = w; srcCanvas.height = h;
+      if (sourceType === 'camera' && video.readyState >= 2) {
+        srcCtx.drawImage(video, 0, 0, w, h);
+      } else {
+        drawDemoScene(w, h);
+        srcCtx.drawImage(demoCanvas, 0, 0, w, h);
+      }
 
       if (mode === 'clearview') {
-        // Легчайшая виньетка по самому краю оправы
-        const grad = targetCtx.createRadialGradient(w/2, h/2, Math.min(w,h)*0.42, w/2, h/2, Math.max(w,h)*0.72);
-        grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(1, `rgba(0,0,0,${0.12 * strength})`);
-        targetCtx.fillStyle = grad;
+        targetCtx.drawImage(srcCanvas, 0, 0, w, h);
+        // Почти незаметная рамка по самому краю оправы
+        const v = targetCtx.createRadialGradient(w/2, h/2, Math.min(w,h)*0.46, w/2, h/2, Math.max(w,h)*0.75);
+        v.addColorStop(0, 'rgba(0,0,0,0)');
+        v.addColorStop(1, 'rgba(0,0,0,0.14)');
+        targetCtx.fillStyle = v;
         targetCtx.fillRect(0, 0, w, h);
         return;
       }
 
-      // Размытый слой для периферии / зон расфокуса
-      offCanvas.width = w;
-      offCanvas.height = h;
-      const blurPx = mode === 'sph' ? 12 * strength : mode === 'as' ? 7 * strength : 6 * strength;
-      offCtx.filter = `blur(${blurPx.toFixed(1)}px)`;
-      offCtx.drawImage(video, 0, 0, w, h);
-      offCtx.filter = 'none';
+      blurCanvas.width = w; blurCanvas.height = h;
+      const blurPx = mode === 'sph' ? 18 * strength : mode === 'as' ? 11 * strength : 14 * strength;
+      blurCtx.filter = `blur(${blurPx.toFixed(1)}px)`;
+      blurCtx.drawImage(srcCanvas, 0, 0, w, h);
+      blurCtx.filter = 'none';
 
-      targetCtx.save();
       if (mode === 'sph' || mode === 'as') {
-        const innerR = mode === 'sph' ? Math.min(w, h) * 0.18 : Math.min(w, h) * 0.30;
-        const outerR = Math.max(w, h) * (mode === 'sph' ? 0.52 : 0.68);
-        const mask = targetCtx.createRadialGradient(w/2, h/2, innerR, w/2, h/2, outerR);
+        const k = mode === 'sph' ? 0.34 * strength : 0.12 * strength;
+        const chroma = mode === 'sph' ? 14 * strength : 3 * strength;
+        drawDistorted(targetCtx, srcCanvas, w, h, k, chroma);
+
+        // Наложение сильного периферийного размытия
+        const mask = blurCtx.createRadialGradient(
+          w/2, h/2, Math.min(w,h) * (mode === 'sph' ? 0.13 : 0.25),
+          w/2, h/2, Math.max(w,h) * (mode === 'sph' ? 0.45 : 0.65)
+        );
         mask.addColorStop(0, 'rgba(0,0,0,0)');
-        mask.addColorStop(0.65, `rgba(0,0,0,${0.65 * Math.min(1, strength)})`);
-        mask.addColorStop(1, `rgba(0,0,0,${0.95 * Math.min(1, strength)})`);
+        mask.addColorStop(0.55, `rgba(0,0,0,${mode === 'sph' ? 0.85 : 0.55})`);
+        mask.addColorStop(1, `rgba(0,0,0,${mode === 'sph' ? 0.99 : 0.85})`);
 
-        offCtx.globalCompositeOperation = 'destination-in';
-        offCtx.fillStyle = mask;
-        offCtx.fillRect(0, 0, w, h);
-        offCtx.globalCompositeOperation = 'source-over';
-        targetCtx.drawImage(offCanvas, 0, 0);
-      } else if (mode === 'office') {
-        // Имитация «офисной талии»: легкое размытие только в узких переходных полосах
-        const g = targetCtx.createLinearGradient(0, 0, 0, h);
-        g.addColorStop(0.0, 'rgba(0,0,0,0.15)');
-        g.addColorStop(0.22, 'rgba(0,0,0,0.0)');
-        g.addColorStop(0.78, 'rgba(0,0,0,0.0)');
-        g.addColorStop(1.0, `rgba(0,0,0,${0.35 * Math.min(1, strength)})`);
-        offCtx.globalCompositeOperation = 'destination-in';
-        offCtx.fillStyle = g;
-        offCtx.fillRect(0, 0, w, h);
-        offCtx.globalCompositeOperation = 'source-over';
-        targetCtx.drawImage(offCanvas, 0, 0);
-
-        // Тонкие подсказки зон для консультации
-        targetCtx.strokeStyle = 'rgba(255,255,255,0.22)';
-        targetCtx.setLineDash([6, 6]);
-        targetCtx.beginPath();
-        targetCtx.moveTo(0, h * 0.25); targetCtx.lineTo(w, h * 0.25);
-        targetCtx.moveTo(0, h * 0.72); targetCtx.lineTo(w, h * 0.72);
-        targetCtx.stroke();
-        targetCtx.setLineDash([]);
+        blurCtx.globalCompositeOperation = 'destination-in';
+        blurCtx.fillStyle = mask;
+        blurCtx.fillRect(0, 0, w, h);
+        blurCtx.globalCompositeOperation = 'source-over';
+        targetCtx.drawImage(blurCanvas, 0, 0);
+        return;
       }
-      targetCtx.restore();
-    }
 
-    const leftCanvas = document.createElement('canvas');
-    const leftCtx = leftCanvas.getContext('2d');
+      // Режим Office Lens с «талией» по вертикали
+      const halfW = getOfficeHalfWidth(officeAdd);
+      drawDistorted(targetCtx, srcCanvas, w, h, 0.08 * officeAdd * strength, 4 * officeAdd);
+
+      const corridorMask = blurCtx.createLinearGradient(0, 0, w, 0);
+      const leftEdge = Math.max(0.04, 0.5 - halfW);
+      const rightEdge = Math.min(0.96, 0.5 + halfW);
+      corridorMask.addColorStop(0, 'rgba(0,0,0,0.98)');
+      corridorMask.addColorStop(leftEdge, 'rgba(0,0,0,0)');
+      corridorMask.addColorStop(0.5, 'rgba(0,0,0,0)');
+      corridorMask.addColorStop(rightEdge, 'rgba(0,0,0,0)');
+      corridorMask.addColorStop(1, 'rgba(0,0,0,0.98)');
+
+      blurCtx.globalCompositeOperation = 'destination-in';
+      blurCtx.fillStyle = corridorMask;
+      blurCtx.fillRect(0, 0, w, h);
+      blurCtx.globalCompositeOperation = 'source-over';
+      targetCtx.drawImage(blurCanvas, 0, 0);
+
+      // Боковое затемнение аберраций
+      const sideShade = targetCtx.createLinearGradient(0, 0, w, 0);
+      sideShade.addColorStop(0, 'rgba(0,0,0,0.42)');
+      sideShade.addColorStop(leftEdge, 'rgba(0,0,0,0)');
+      sideShade.addColorStop(rightEdge, 'rgba(0,0,0,0)');
+      sideShade.addColorStop(1, 'rgba(0,0,0,0.42)');
+      targetCtx.fillStyle = sideShade;
+      targetCtx.fillRect(0, 0, w, h);
+
+      if (showGuides) {
+        const lx = w * leftEdge, rx = w * rightEdge;
+        targetCtx.save();
+        targetCtx.strokeStyle = 'rgba(124, 196, 255, 0.75)';
+        targetCtx.lineWidth = 2;
+        targetCtx.setLineDash([7, 6]);
+        targetCtx.beginPath();
+        targetCtx.moveTo(lx, 0); targetCtx.lineTo(lx, h);
+        targetCtx.moveTo(rx, 0); targetCtx.lineTo(rx, h);
+        targetCtx.stroke();
+        targetCtx.restore();
+      }
+    }
 
     function render() {
       const rect = canvas.getBoundingClientRect();
@@ -285,20 +451,25 @@
       const h = Math.max(1, Math.floor(rect.height * dpr));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w; canvas.height = h;
-        leftCanvas.width = w; leftCanvas.height = h;
+        splitCanvas.width = w; splitCanvas.height = h;
       }
 
-      if (video.readyState >= 2) {
-        const s = parseFloat(strengthInput.value);
-        drawSimulated(ctx, w, h, currentMode, s);
+      const s = parseFloat(strengthInput.value);
+      renderMode(ctx, w, h, currentMode, s);
 
-        if (splitEnabled) {
-          drawSimulated(leftCtx, w, h, 'sph', s);
-          const cutX = Math.floor(w * splitRatio);
-          ctx.drawImage(leftCanvas, 0, 0, cutX, h, 0, 0, cutX, h);
-        }
+      if (splitEnabled) {
+        const compareMode = currentMode === 'clearview' ? 'sph' : 'clearview';
+        renderMode(splitCtx, w, h, compareMode, s);
+        const cutX = Math.floor(w * splitRatio);
+        ctx.drawImage(splitCanvas, 0, 0, cutX, h, 0, 0, cutX, h);
       }
       requestAnimationFrame(render);
+    }
+
+    function updateBadge() {
+      const [t, d] = MODE_INFO[currentMode];
+      const extra = currentMode === 'office' ? ` · Add +${officeAdd.toFixed(2)}` : '';
+      badge.innerHTML = `<strong>${t}${extra}</strong>${d}`;
     }
 
     document.querySelectorAll('.mode-btn').forEach(btn => {
@@ -306,10 +477,42 @@
         document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentMode = btn.dataset.mode;
-        const [title, desc] = DESCRIPTIONS[currentMode];
-        badge.innerHTML = `<strong>${title}</strong>${desc}`;
+        addRow.classList.toggle('hidden', currentMode !== 'office');
+        updateBadge();
       });
     });
+
+    document.querySelectorAll('.add-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.add-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        officeAdd = parseFloat(btn.dataset.add);
+        updateBadge();
+      });
+    });
+
+    srcToggle.addEventListener('click', () => {
+      if (sourceType === 'camera') {
+        sourceType = 'demo';
+        srcToggle.textContent = 'Источник: Картинка';
+      } else {
+        sourceType = 'camera';
+        srcToggle.textContent = 'Источник: Камера';
+        startCamera();
+      }
+    });
+
+    switchCamBtn.addEventListener('click', () => {
+      facingMode = facingMode === 'environment' ? 'user' : 'environment';
+      switchCamBtn.textContent = facingMode === 'environment' ? 'Камера: Тыл' : 'Камера: Фронт';
+      startCamera();
+    });
+
+    guideToggle.addEventListener('click', () => {
+      showGuides = !showGuides;
+      guideToggle.classList.toggle('active', showGuides);
+    });
+    guideToggle.classList.add('active');
 
     splitToggle.addEventListener('click', () => {
       splitEnabled = !splitEnabled;
@@ -332,11 +535,6 @@
       };
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
-    });
-
-    document.getElementById('switchCam').addEventListener('click', () => {
-      facingMode = facingMode === 'environment' ? 'user' : 'environment';
-      startCamera();
     });
 
     startCamera();
