@@ -431,7 +431,7 @@
 
     // Коридор ("талія") для офісної лінзи: чим вище Add, тим вужча зона
     function waistBounds(yNorm, addVal) {
-      const addFactor = addVal <= 1.0 ? 1.0 : addVal <= 1.75 ? 0.62 : 0.36;
+      const addFactor = addVal <= 1.0 ? 0.84 : addVal <= 1.75 ? 0.62 : 0.36;
       const centerHalf = 0.24 * addFactor;
       const topExpand = 0.22 * (0.65 + 0.35 * addFactor);
       const botExpand = 0.26 * (0.65 + 0.35 * addFactor);
@@ -495,39 +495,38 @@
           }
           targetCtx.drawImage(srcCanvas, 0, 0, w, h);
 
-          // Для Add +1.00 залишаємо широку талію як на картинці; вище Add — звужуємо
-          if (officeAdd > 1.05) {
-            buildHeavyBlur(w, h, 3, 28 * strength);
-            maskCtx.clearRect(0, 0, w, h);
-            maskCtx.save();
-            maskCtx.fillStyle = '#fff';
-            maskCtx.fillRect(0, 0, w, h);
+          // Бокове розмиття працює для всіх Add (від +1.00), але з ростом Add коридор звужується
+          const addBlurFactor = officeAdd <= 1.0 ? 0.55 : officeAdd <= 1.75 ? 0.85 : 1.0;
+          buildHeavyBlur(w, h, 3, 28 * strength * addBlurFactor);
+          maskCtx.clearRect(0, 0, w, h);
+          maskCtx.save();
+          maskCtx.fillStyle = '#fff';
+          maskCtx.fillRect(0, 0, w, h);
 
-            const steps = 40;
-            maskCtx.globalCompositeOperation = 'destination-out';
-            maskCtx.beginPath();
-            for (let i = 0; i <= steps; i++) {
-              const yNorm = i / steps;
-              const [l] = waistBounds(yNorm, officeAdd);
-              const x = l * w, y = yNorm * h;
-              if (i === 0) maskCtx.moveTo(x, y); else maskCtx.lineTo(x, y);
-            }
-            for (let i = steps; i >= 0; i--) {
-              const yNorm = i / steps;
-              const [, r] = waistBounds(yNorm, officeAdd);
-              maskCtx.lineTo(r * w, yNorm * h);
-            }
-            maskCtx.closePath();
-            maskCtx.filter = `blur(${Math.round(w * 0.035)}px)`;
-            maskCtx.fill();
-            maskCtx.filter = 'none';
-            maskCtx.restore();
-
-            blurCtx.globalCompositeOperation = 'destination-in';
-            blurCtx.drawImage(maskCanvas, 0, 0);
-            blurCtx.globalCompositeOperation = 'source-over';
-            targetCtx.drawImage(blurCanvas, 0, 0);
+          const steps = 40;
+          maskCtx.globalCompositeOperation = 'destination-out';
+          maskCtx.beginPath();
+          for (let i = 0; i <= steps; i++) {
+            const yNorm = i / steps;
+            const [l] = waistBounds(yNorm, officeAdd);
+            const x = l * w, y = yNorm * h;
+            if (i === 0) maskCtx.moveTo(x, y); else maskCtx.lineTo(x, y);
           }
+          for (let i = steps; i >= 0; i--) {
+            const yNorm = i / steps;
+            const [, r] = waistBounds(yNorm, officeAdd);
+            maskCtx.lineTo(r * w, yNorm * h);
+          }
+          maskCtx.closePath();
+          maskCtx.filter = `blur(${Math.round(w * 0.035)}px)`;
+          maskCtx.fill();
+          maskCtx.filter = 'none';
+          maskCtx.restore();
+
+          blurCtx.globalCompositeOperation = 'destination-in';
+          blurCtx.drawImage(maskCanvas, 0, 0);
+          blurCtx.globalCompositeOperation = 'source-over';
+          targetCtx.drawImage(blurCanvas, 0, 0);
 
           if (showGuides) {
             const steps = 40;
@@ -570,7 +569,8 @@
 
       if (mode === 'office') {
         targetCtx.drawImage(srcCanvas, 0, 0, w, h);
-        buildHeavyBlur(w, h, 3, 28 * strength);
+        const addBlurFactor = officeAdd <= 1.0 ? 0.55 : officeAdd <= 1.75 ? 0.85 : 1.0;
+        buildHeavyBlur(w, h, 3, 28 * strength * addBlurFactor);
 
         maskCtx.clearRect(0, 0, w, h);
         maskCtx.save();
