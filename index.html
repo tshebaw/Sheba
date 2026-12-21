@@ -10,6 +10,7 @@
       --bg: #0b0e14;
       --panel: rgba(16, 20, 29, 0.96);
       --accent: #0078d7;
+      --myocare: #0d9488;
       --text: #f3f6fa;
       --muted: #9aa7b8;
     }
@@ -146,8 +147,36 @@
       flex-direction: column;
       gap: 8px;
     }
+    .special-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .special-label {
+      font-size: 10.5px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .myocare-btn {
+      flex: 1;
+      background: rgba(13, 148, 136, 0.16);
+      color: #99f6e4;
+      border: 1px solid rgba(45, 212, 191, 0.45);
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+    .myocare-btn.active {
+      background: var(--myocare);
+      color: #fff;
+      border-color: #5eead4;
+    }
     .modes, .add-row, .src-row { display: grid; gap: 6px; }
-    .modes { grid-template-columns: repeat(6, 1fr); }
+    .modes { grid-template-columns: repeat(5, 1fr); }
     .add-row { grid-template-columns: repeat(3, 1fr); }
     .src-row { grid-template-columns: repeat(2, 1fr); }
     .mode-btn, .add-btn, .chip-btn, .src-btn {
@@ -155,8 +184,8 @@
       color: var(--text);
       border: 1px solid rgba(255,255,255,0.16);
       border-radius: 9px;
-      padding: 8px 2px;
-      font-size: 10px;
+      padding: 8px 3px;
+      font-size: 10.5px;
       font-weight: 600;
       cursor: pointer;
       text-align: center;
@@ -203,13 +232,17 @@
   </div>
 
   <div class="controls">
+    <div class="special-row">
+      <span class="special-label">Окремий дизайн:</span>
+      <button class="myocare-btn" id="myocareBtn" data-mode="myocare">ZEISS MyoCare (контроль міопії)</button>
+    </div>
+
     <div class="modes">
       <button class="mode-btn active" data-mode="sph">Сфера</button>
       <button class="mode-btn" data-mode="as">Асфера</button>
       <button class="mode-btn" data-mode="clearview">ClearView</button>
       <button class="mode-btn" data-mode="office">Офісна</button>
       <button class="mode-btn" data-mode="reading">Читання</button>
-      <button class="mode-btn" data-mode="myocare">MyoCare</button>
     </div>
 
     <div class="src-row" id="srcRow">
@@ -248,7 +281,7 @@
         'office.png',
         '961A3D83-BCDB-4BC1-A67C-7254B36B85EE.jpeg'
       ],
-      myocare: ['IMG_0712.png', 'IMG_0711.png']
+      myocare: ['IMG_0720.jpeg', 'IMG_0720.png', 'myocare.jpg', 'myocare.png', 'IMG_0712.png']
     };
 
     const images = {};
@@ -291,6 +324,7 @@
     const badge = document.getElementById('infoBadge');
     const camBtn = document.getElementById('camBtn');
     const switchCamBtn = document.getElementById('switchCam');
+    const myocareBtn = document.getElementById('myocareBtn');
     const addRow = document.getElementById('addRow');
     const srcRow = document.getElementById('srcRow');
     const guideToggle = document.getElementById('guideToggle');
@@ -389,6 +423,20 @@
       });
     }
 
+    function setMode(mode) {
+      currentMode = mode;
+      document.querySelectorAll('.mode-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+      myocareBtn.classList.toggle('active', mode === 'myocare');
+
+      const isOffice = mode === 'office';
+      const isReading = mode === 'reading';
+      addRow.classList.toggle('hidden', !isOffice);
+      srcRow.classList.toggle('hidden', isReading);
+      updateBadge();
+    }
+
     function drawCoverSource(targetCtx, source, sw, sh, w, h) {
       const scale = Math.max(w / sw, h / sh);
       const dw = sw * scale;
@@ -455,12 +503,10 @@
       targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
       targetCtx.lineWidth = Math.max(1.2, w * 0.0024);
 
-      // Центральна зона "a"
       targetCtx.beginPath();
       targetCtx.arc(cx, cy, centerR, 0, Math.PI * 2);
       targetCtx.stroke();
 
-      // Кільця мікроструктур "b"
       let ringIdx = 1;
       for (let r = centerR + step; r < maxR; r += step) {
         targetCtx.globalAlpha = Math.max(0.14, 0.52 - ringIdx * 0.045);
@@ -470,7 +516,6 @@
         ringIdx += 1;
       }
 
-      // Підписи a та b як на схемі ZEISS MyoCare
       targetCtx.globalAlpha = 0.9;
       targetCtx.fillStyle = '#ffffff';
       targetCtx.font = `700 ${Math.max(13, Math.round(w * 0.028))}px sans-serif`;
@@ -493,7 +538,7 @@
       targetCtx.restore();
     }
 
-    function applyMyoCareEffect(targetCtx, w, h, strength) {
+    function applyMyoCareEffect(targetCtx, w, h, strength, drawRingsOverlay) {
       const minSide = Math.min(w, h);
       const sharpR = minSide * 0.19;
       const fullR = minSide * 0.56;
@@ -513,7 +558,7 @@
       blurCtx.globalCompositeOperation = 'source-over';
       targetCtx.drawImage(blurCanvas, 0, 0);
 
-      if (showGuides) {
+      if (drawRingsOverlay && showGuides) {
         drawMyoCareRings(targetCtx, w, h, sharpR);
       }
     }
@@ -523,7 +568,6 @@
       maskCanvas.width = w; maskCanvas.height = h;
       const normS = Math.max(0.2, Math.min(1.0, (strength - 0.4) / 1.6));
 
-      // Окуляри для читання: статика на базі офісної сцени (IMG_0718.png)
       if (mode === 'reading') {
         const off = images.office;
         if (off && off.loaded) {
@@ -550,17 +594,18 @@
         return;
       }
 
-      // Статичний режим
       if (sourceType === 'demo') {
         if (mode === 'myocare') {
           const item = images.myocare;
           if (item && item.loaded) {
             drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
           } else {
-            drawFallbackCard(w, h, 'ZEISS MyoCare', 'IMG_0712.png');
+            drawFallbackCard(w, h, 'ZEISS MyoCare', 'IMG_0720.jpeg');
           }
           targetCtx.drawImage(srcCanvas, 0, 0, w, h);
-          applyMyoCareEffect(targetCtx, w, h, strength);
+          if (Math.abs(strength - 1.5) > 0.05) {
+            applyMyoCareEffect(targetCtx, w, h, strength, false);
+          }
           return;
         }
 
@@ -575,7 +620,6 @@
           }
           targetCtx.drawImage(srcCanvas, 0, 0, w, h);
 
-          // Легкий відгук повзунка "Розмиття" на статичних схемах
           if (Math.abs(strength - 1.5) > 0.05) {
             const minSide = Math.min(w, h);
             buildHeavyBlur(w, h, 2, 16 * strength);
@@ -661,7 +705,6 @@
         }
       }
 
-      // Режим живої камери
       if (video.readyState >= 2) {
         drawCoverSource(srcCtx, video, video.videoWidth || w, video.videoHeight || h, w, h);
       } else {
@@ -675,7 +718,7 @@
 
       if (mode === 'myocare') {
         targetCtx.drawImage(srcCanvas, 0, 0, w, h);
-        applyMyoCareEffect(targetCtx, w, h, strength);
+        applyMyoCareEffect(targetCtx, w, h, strength, true);
         return;
       }
 
@@ -739,7 +782,6 @@
         return;
       }
 
-      // Сферична / Асферична на камері — боке за межами чіткого кола
       const isSph = mode === 'sph';
       const minSide = Math.min(w, h);
       const sharpR = minSide * (isSph ? 0.21 : 0.34);
@@ -823,17 +865,10 @@
       if (sourceType === 'camera') enableCamera();
     });
 
+    myocareBtn.addEventListener('click', () => setMode('myocare'));
+
     document.querySelectorAll('.mode-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentMode = btn.dataset.mode;
-        const isOffice = currentMode === 'office';
-        const isReading = currentMode === 'reading';
-        addRow.classList.toggle('hidden', !isOffice);
-        srcRow.classList.toggle('hidden', isReading);
-        updateBadge();
-      });
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
     });
 
     document.querySelectorAll('.src-btn').forEach(btn => {
