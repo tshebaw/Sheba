@@ -239,7 +239,7 @@
     const IMAGE_FILES = {
       sph: ['IMG_0711.png', 'sph.png'],
       as: ['IMG_0712.png', 'as.png'],
-      clearview: ['IMG_0716.png', 'IMG_0716.jpg', 'clearview.png', 'clearview.jpg'],
+      clearview: ['IMG_0716.jpeg', 'IMG_0716.png', 'clearview.jpg', 'clearview.png'],
       office: [
         'IMG_0718.png',
         'IMG_0718.jpg',
@@ -445,7 +445,7 @@
       srcCanvas.width = w; srcCanvas.height = h;
       maskCanvas.width = w; maskCanvas.height = h;
 
-      // Окуляри для читання: статика на базі офісної сцени — чітко лише книга внизу
+      // Окуляри для читання: статика на базі офісної сцени (IMG_0718.png) — чітко лише книга внизу
       if (mode === 'reading') {
         const off = images.office;
         if (off && off.loaded) {
