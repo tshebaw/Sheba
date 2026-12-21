@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="uk">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ZEISS Lens Simulator v4</title>
+  <title>Симулятор лінз ZEISS</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
       --bg: #0b0e14;
-      --panel: rgba(16, 20, 29, 0.95);
+      --panel: rgba(16, 20, 29, 0.96);
       --accent: #0078d7;
       --text: #f3f6fa;
       --muted: #9aa7b8;
@@ -68,3 +68,427 @@
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .badge {
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 12px;
+      padding: 8px 11px;
+      font-size: 11.5px;
+      line-height: 1.35;
+      max-width: 72%;
+      backdrop-filter: blur(8px);
+    }
+    .badge strong { display: block; font-size: 13px; margin-bottom: 2px; }
+    .top-actions { display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
+    .btn-icon {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 11px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-icon.active { border-color: #4da3ff; background: rgba(0,120,215,0.35); }
+    .controls {
+      background: var(--panel);
+      border-top: 1px solid rgba(255,255,255,0.12);
+      padding: 9px 10px 12px;
+      z-index: 7;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .modes, .add-row, .office-src-row { display: grid; gap: 6px; }
+    .modes { grid-template-columns: repeat(4, 1fr); }
+    .add-row { grid-template-columns: repeat(3, 1fr); }
+    .office-src-row { grid-template-columns: repeat(2, 1fr); }
+    .mode-btn, .add-btn, .chip-btn, .src-btn {
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 9px;
+      padding: 7px 4px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .mode-btn.active, .add-btn.active, .src-btn.active {
+      background: var(--accent);
+      border-color: #5cb0ff;
+    }
+    .chip-btn.active { border-color: #5cb0ff; color: #fff; background: rgba(0,120,215,0.28); }
+    .row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+    input[type="range"] { flex: 1; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="viewport" id="viewport">
+    <video id="video" playsinline autoplay muted></video>
+    <canvas id="glCanvas"></canvas>
+
+    <div class="hud-top">
+      <div class="badge" id="infoBadge">
+        <strong>Сферична лінза</strong>
+        Рівний центр; по краях лінії предметів викривляються та розмиваються
+      </div>
+      <div class="top-actions">
+        <button class="btn-icon" id="srcToggle">Джерело: Камера</button>
+        <button class="btn-icon" id="switchCam">Камера: Тил</button>
+      </div>
+    </div>
+
+    <div class="split-line" id="splitLine" style="left: 50%; display: none;">
+      <div class="split-knob">↔</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="modes">
+      <button class="mode-btn active" data-mode="sph">Сферична</button>
+      <button class="mode-btn" data-mode="as">Асферична</button>
+      <button class="mode-btn" data-mode="clearview">ClearView</button>
+      <button class="mode-btn" data-mode="office">Офісна</button>
+    </div>
+
+    <div class="office-src-row hidden" id="officeSrcRow">
+      <button class="src-btn active" data-src="demo">Сцена офісу (картинка)</button>
+      <button class="src-btn" data-src="camera">Жива камера</button>
+    </div>
+
+    <div class="add-row hidden" id="addRow">
+      <button class="add-btn active" data-add="1.0">Add +1.00 (широка)</button>
+      <button class="add-btn" data-add="1.75">Add +1.75 (вужча)</button>
+      <button class="add-btn" data-add="2.25">Add +2.25 (вузька)</button>
+    </div>
+
+    <div class="row">
+      <span>Сила</span>
+      <input type="range" id="strength" min="0.5" max="1.8" step="0.1" value="1.3" />
+      <button class="chip-btn active" id="gridToggle">Сітка</button>
+      <button class="chip-btn active" id="guideToggle">Контур</button>
+      <button class="chip-btn" id="splitToggle">50/50</button>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const video = document.getElementById('video');
+    const glCanvas = document.getElementById('glCanvas');
+    const gl = glCanvas.getContext('webgl', { preserveDrawingBuffer: true });
+
+    const demoCanvas = document.createElement('canvas');
+    const demoCtx = demoCanvas.getContext('2d');
+
+    const badge = document.getElementById('infoBadge');
+    const srcToggle = document.getElementById('srcToggle');
+    const switchCamBtn = document.getElementById('switchCam');
+    const addRow = document.getElementById('addRow');
+    const officeSrcRow = document.getElementById('officeSrcRow');
+    const gridToggle = document.getElementById('gridToggle');
+    const guideToggle = document.getElementById('guideToggle');
+    const splitToggle = document.getElementById('splitToggle');
+    const splitLine = document.getElementById('splitLine');
+    const strengthInput = document.getElementById('strength');
+
+    let sourceType = 'camera';
+    let facingMode = 'environment';
+    let currentMode = 'sph';
+    let officeAdd = 1.0;
+    let showGrid = true;
+    let showGuides = true;
+    let splitEnabled = false;
+    let splitRatio = 0.5;
+    let stream = null;
+
+    const MODE_INFO = {
+      sph: ['Сферична лінза', 'Рівний центр; по краях лінії предметів сильно викривляються та розмиваються'],
+      as: ['Асферична лінза', 'Середній варіант: викривлення менші, але по краях лінії все одно не рівні'],
+      clearview: ['ZEISS ClearView FreeForm', 'Рівні лінії та чіткий зір по всій поверхні лінзи без бокових провалів'],
+      office: ['ZEISS Office Lens (талія)', 'Зверху (далі від ПК) ширше, біля ПК — талія (вужче), внизу (текст) — ширше']
+    };
+
+    const vsSource = `
+      attribute vec2 a_pos;
+      varying vec2 v_uv;
+      void main() {
+        v_uv = a_pos * 0.5 + 0.5;
+        v_uv.y = 1.0 - v_uv.y;
+        gl_Position = vec4(a_pos, 0.0, 1.0);
+      }
+    `;
+
+    const fsSource = `
+      precision mediump float;
+      varying vec2 v_uv;
+      uniform sampler2D u_tex;
+      uniform vec2 u_res;
+      uniform int u_mode; // 0=sph, 1=as, 2=clearview, 3=office
+      uniform float u_strength;
+      uniform float u_waist;
+      uniform float u_splitX;
+      uniform int u_splitOn;
+      uniform int u_guides;
+      uniform int u_grid;
+
+      vec3 drawGridOverlay(vec3 col, vec2 uv) {
+        vec2 g = abs(fract(uv * 11.0 - 0.5) - 0.5) / 0.032;
+        float line = 1.0 - clamp(min(g.x, g.y), 0.0, 1.0);
+        return mix(col, vec3(0.05, 0.08, 0.14), line * 0.55);
+      }
+
+      vec3 sampleLens(vec2 uv, int mode) {
+        vec2 p = uv * 2.0 - 1.0;
+        float aspect = u_res.x / max(u_res.y, 1.0);
+        vec2 pa = vec2(p.x * aspect, p.y);
+        float r2 = dot(pa, pa);
+
+        if (mode == 3) {
+          // Справжня "талія" (пісочний годинник) для офісної лінзи:
+          // верх (далі від ПК) ширший, центр (ПК) вужчий, низ (текст) ширший
+          float y = p.y; // -1 верх, 0 центр, +1 низ
+          float tTop = smoothstep(-0.02, -0.82, y);
+          float tBot = smoothstep(0.02, 0.88, y);
+
+          float wMid = u_waist;
+          float wTop = min(0.92, u_waist + 0.44);
+          float wBot = min(0.88, u_waist + 0.36);
+          float halfW = wMid + (wTop - wMid) * pow(tTop, 1.15) + (wBot - wMid) * pow(tBot, 1.15);
+
+          float dx = abs(p.x);
+          float outsideCorridor = smoothstep(halfW, halfW + 0.20, dx);
+
+          float lensRadius = 0.94;
+          float rNorm = length(vec2(p.x * 0.96, p.y * 1.02));
+          float outsideLens = smoothstep(lensRadius - 0.025, lensRadius + 0.025, rNorm);
+
+          vec2 texUv = vec2(uv.x, 1.0 - uv.y);
+          vec3 sharp = texture2D(u_tex, clamp(texUv, 0.002, 0.998)).rgb;
+
+          float off = 0.020 * u_strength * outsideCorridor;
+          vec3 blurred = (
+            texture2D(u_tex, clamp(texUv + vec2(off, 0.0), 0.002, 0.998)).rgb +
+            texture2D(u_tex, clamp(texUv - vec2(off, 0.0), 0.002, 0.998)).rgb +
+            texture2D(u_tex, clamp(texUv + vec2(0.0, off), 0.002, 0.998)).rgb +
+            texture2D(u_tex, clamp(texUv - vec2(0.0, off), 0.002, 0.998)).rgb
+          ) * 0.25;
+
+          vec3 col = mix(sharp, blurred, clamp(outsideCorridor * 0.92, 0.0, 0.92));
+          // Світло-матова зона аберрацій по боках, як на схемі
+          col = mix(col, vec3(0.88, 0.90, 0.93), outsideCorridor * 0.42);
+
+          if (u_guides == 1) {
+            float ring = smoothstep(0.018, 0.0, abs(rNorm - lensRadius));
+            float edgeL = smoothstep(0.015, 0.0, abs(p.x + halfW));
+            float edgeR = smoothstep(0.015, 0.0, abs(p.x - halfW));
+            float corridorLine = max(edgeL, edgeR) * (1.0 - outsideLens);
+            col = mix(col, vec3(0.32, 0.36, 0.42), ring * 0.9);
+            col = mix(col, vec3(1.0, 1.0, 1.0), corridorLine * 0.85);
+          }
+          return col;
+        }
+
+        // Реальна геометрична дисторсія (як на картинці з сіткою):
+        // Сфера: сильна подушкоподібна дисторсія (лінії загинаються до центру)
+        // Асферика: слабша дисторсія, але помітна по краях
+        // ClearView: 0.0 (повністю рівні лінії)
+        float k = 0.0;
+        float blurAmt = 0.0;
+        float edgeStart = 1.0;
+        float edgeEnd = 2.0;
+
+        if (mode == 0) {
+          k = -0.52 * u_strength;
+          blurAmt = 0.016 * u_strength;
+          edgeStart = 0.20;
+          edgeEnd = 0.95;
+        } else if (mode == 1) {
+          k = -0.22 * u_strength;
+          blurAmt = 0.008 * u_strength;
+          edgeStart = 0.38;
+          edgeEnd = 1.25;
+        }
+
+        float factor = 1.0 + k * r2;
+        vec2 wp = p * factor;
+        vec2 wuv = wp * 0.5 + 0.5;
+        vec2 texUv = vec2(wuv.x, 1.0 - wuv.y);
+
+        float mask = smoothstep(edgeStart, edgeEnd, length(pa));
+        float off = blurAmt * mask;
+
+        vec3 col;
+        if (texUv.x < 0.0 || texUv.x > 1.0 || texUv.y < 0.0 || texUv.y > 1.0) {
+          col = vec3(0.06, 0.08, 0.11);
+        } else {
+          vec3 sharp = texture2D(u_tex, texUv).rgb;
+          vec3 blurred = (
+            texture2D(u_tex, clamp(texUv + vec2(off, 0.0), 0.002, 0.998)).rgb +
+            texture2D(u_tex, clamp(texUv - vec2(off, 0.0), 0.002, 0.998)).rgb +
+            texture2D(u_tex, clamp(texUv + vec2(0.0, off), 0.002, 0.998)).rgb +
+            texture2D(u_tex, clamp(texUv - vec2(0.0, off), 0.002, 0.998)).rgb
+          ) * 0.25;
+          col = mix(sharp, blurred, clamp(mask * 0.85, 0.0, 0.85));
+          if (u_grid == 1) {
+            col = drawGridOverlay(col, wuv);
+          }
+        }
+
+        if (u_guides == 1) {
+          float lensR = 0.92;
+          float rNorm = length(vec2(p.x * 0.96, p.y * 1.02));
+          float ring = smoothstep(0.016, 0.0, abs(rNorm - lensR));
+          col = mix(col, vec3(0.75, 0.82, 0.92), ring * 0.7);
+        }
+        return col;
+      }
+
+      void main() {
+        vec3 col;
+        if (u_splitOn == 1 && gl_FragCoord.x < u_splitX) {
+          int cmpMode = (u_mode == 2) ? 0 : 2;
+          col = sampleLens(v_uv, cmpMode);
+        } else {
+          col = sampleLens(v_uv, u_mode);
+        }
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    function compile(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    }
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSource));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSource));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(prog, 'a_pos');
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+    const locs = {
+      res: gl.getUniformLocation(prog, 'u_res'),
+      mode: gl.getUniformLocation(prog, 'u_mode'),
+      strength: gl.getUniformLocation(prog, 'u_strength'),
+      waist: gl.getUniformLocation(prog, 'u_waist'),
+      splitX: gl.getUniformLocation(prog, 'u_splitX'),
+      splitOn: gl.getUniformLocation(prog, 'u_splitOn'),
+      guides: gl.getUniformLocation(prog, 'u_guides'),
+      grid: gl.getUniformLocation(prog, 'u_grid'),
+    };
+
+    function drawDemoScene(w, h) {
+      demoCanvas.width = w; demoCanvas.height = h;
+      const g = demoCtx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#cfd7e2');
+      g.addColorStop(0.55, '#e2e7ee');
+      g.addColorStop(1, '#bac4d0');
+      demoCtx.fillStyle = g;
+      demoCtx.fillRect(0, 0, w, h);
+
+      // Вікно / офіс на задньому плані
+      demoCtx.fillStyle = '#9bb3cd';
+      demoCtx.fillRect(w * 0.05, h * 0.08, w * 0.44, h * 0.45);
+      demoCtx.fillStyle = '#7ea17c';
+      demoCtx.beginPath();
+      demoCtx.ellipse(w * 0.22, h * 0.50, w * 0.16, h * 0.08, 0, Math.PI, 0);
+      demoCtx.fill();
+
+      // Співрозмовник справа за столом
+      const px = w * 0.74, py = h * 0.25;
+      demoCtx.fillStyle = '#405675';
+      demoCtx.beginPath();
+      demoCtx.ellipse(px, py + h * 0.34, w * 0.22, h * 0.26, 0, Math.PI, 0);
+      demoCtx.fill();
+      demoCtx.fillStyle = '#e8c4aa';
+      demoCtx.beginPath();
+      demoCtx.arc(px, py, Math.min(w, h) * 0.095, 0, Math.PI * 2);
+      demoCtx.fill();
+
+      // Стіл
+      demoCtx.fillStyle = '#cbd2da';
+      demoCtx.fillRect(0, h * 0.62, w, h * 0.38);
+
+      // Монітор по центру
+      const mw = w * 0.38, mh = h * 0.32;
+      const mx = w * 0.28, my = h * 0.31;
+      demoCtx.fillStyle = '#eef2f6';
+      demoCtx.strokeStyle = '#8b97a8';
+      demoCtx.lineWidth = 4;
+      demoCtx.fillRect(mx, my, mw, mh);
+      demoCtx.strokeRect(mx, my, mw, mh);
+
+      demoCtx.fillStyle = '#255485';
+      demoCtx.fillRect(mx + 10, my + 10, mw - 20, mh * 0.22);
+      demoCtx.fillStyle = '#334155';
+      for (let i = 0; i < 5; i++) {
+        demoCtx.fillRect(mx + 14, my + mh * 0.42 + i * (mh * 0.095), mw * (0.45 + (i % 2) * 0.22), 5);
+      }
+
+      // Клавіатура та текст внизу
+      const kw = w * 0.46, kh = h * 0.13;
+      const kx = w * 0.24, ky = h * 0.77;
+      demoCtx.fillStyle = '#475569';
+      demoCtx.fillRect(kx, ky, kw, kh);
+      demoCtx.fillStyle = '#cbd5e1';
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 10; c++) {
+          demoCtx.fillRect(kx + 8 + c * ((kw - 16) / 10), ky + 8 + r * ((kh - 16) / 3), (kw - 24) / 10, (kh - 24) / 3);
+        }
+      }
+    }
+
+    async function startCamera() {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        video.srcObject = stream;
+      } catch (e) {
+        setSource('demo');
+      }
+    }
+
+    function setSource(src) {
+      sourceType = src;
+      srcToggle.textContent = src === 'camera' ? 'Джерело: Камера' : 'Джерело: Картинка';
+      srcToggle.classList.toggle('active', src === 'demo');
+      document.querySelectorAll('.src-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.src === src);
+      });
+      if (src === 'camera') startCamera();
+    }
+
+    function modeToInt(m) {
+      return m === 'sph' ? 0 : m === 'as' ? 1 : m === 'clearview' ? 2 : 3;
+    }
+
+    function officeWaist() {
+      if (officeAdd <= 1.0) return 0.30;
+      if
