@@ -495,7 +495,6 @@
           }
           targetCtx.drawImage(srcCanvas, 0, 0, w, h);
 
-          // Бокове розмиття працює для всіх Add (від +1.00), але з ростом Add коридор звужується
           const addBlurFactor = officeAdd <= 1.0 ? 0.55 : officeAdd <= 1.75 ? 0.85 : 1.0;
           buildHeavyBlur(w, h, 3, 28 * strength * addBlurFactor);
           maskCtx.clearRect(0, 0, w, h);
@@ -627,19 +626,29 @@
         return;
       }
 
-      // Сферична / Асферична на камері
+      // Сферична / Асферична на камері — посилене боке за межами чіткого кола
       const isSph = mode === 'sph';
       const minSide = Math.min(w, h);
-      const sharpR = minSide * (isSph ? 0.23 : 0.35);
-      const fullBlurR = minSide * (isSph ? 0.34 : 0.56);
+      const sharpR = minSide * (isSph ? 0.21 : 0.34);
+      const midR = minSide * (isSph ? 0.27 : 0.45);
+      const fullBlurR = minSide * (isSph ? 0.42 : 0.68);
 
       targetCtx.drawImage(srcCanvas, 0, 0, w, h);
-      buildHeavyBlur(w, h, isSph ? 4 : 2, (isSph ? 36 : 18) * strength);
+
+      const passes = isSph ? 6 : 4;
+      const blurPx = (isSph ? 56 : 30) * strength;
+      buildHeavyBlur(w, h, passes, blurPx);
 
       maskCtx.clearRect(0, 0, w, h);
-      const grad = maskCtx.createRadialGradient(w * 0.5, h * 0.5, sharpR, w * 0.5, h * 0.5, fullBlurR);
+      const grad = maskCtx.createRadialGradient(
+        w * 0.5, h * 0.5, sharpR,
+        w * 0.5, h * 0.5, fullBlurR
+      );
       grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(0.28, `rgba(0,0,0,${isSph ? 0.98 : 0.72})`);
+      grad.addColorStop(
+        Math.max(0.05, (midR - sharpR) / (fullBlurR - sharpR)),
+        isSph ? 'rgba(0,0,0,0.92)' : 'rgba(0,0,0,0.68)'
+      );
       grad.addColorStop(1, 'rgba(0,0,0,1)');
       maskCtx.fillStyle = grad;
       maskCtx.fillRect(0, 0, w, h);
@@ -647,12 +656,21 @@
       blurCtx.globalCompositeOperation = 'destination-in';
       blurCtx.drawImage(maskCanvas, 0, 0);
       blurCtx.globalCompositeOperation = 'source-over';
+
+      // Додатковий прохід для глибшого периферійного боке у сферичної лінзи
       targetCtx.drawImage(blurCanvas, 0, 0);
+      if (isSph) {
+        targetCtx.save();
+        targetCtx.globalAlpha = Math.min(0.65, 0.35 * strength);
+        targetCtx.filter = `blur(${Math.round(14 * strength)}px)`;
+        targetCtx.drawImage(blurCanvas, 0, 0);
+        targetCtx.restore();
+      }
 
       if (showGuides) {
         targetCtx.save();
-        targetCtx.strokeStyle = 'rgba(255,255,255,0.55)';
-        targetCtx.lineWidth = 1.5;
+        targetCtx.strokeStyle = isSph ? 'rgba(255,255,255,0.75)' : 'rgba(125,211,252,0.75)';
+        targetCtx.lineWidth = 1.8;
         targetCtx.beginPath();
         targetCtx.arc(w * 0.5, h * 0.5, sharpR, 0, Math.PI * 2);
         targetCtx.stroke();
