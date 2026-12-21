@@ -93,6 +93,59 @@
       white-space: nowrap;
     }
     .btn-icon.active { border-color: #4da3ff; background: rgba(0,120,215,0.4); }
+    .cam-gate {
+      position: absolute;
+      inset: 0;
+      z-index: 8;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: rgba(7, 10, 16, 0.72);
+      backdrop-filter: blur(6px);
+    }
+    .cam-gate-card {
+      width: 100%;
+      max-width: 340px;
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 16px;
+      padding: 18px 16px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cam-gate-card h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .cam-gate-card p {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+    .gate-primary {
+      background: var(--accent);
+      color: #fff;
+      border: 1px solid #5cb0ff;
+      border-radius: 11px;
+      padding: 11px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .gate-secondary {
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 11px;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
     .controls {
       background: var(--panel);
       border-top: 1px solid rgba(255,255,255,0.12);
@@ -133,10 +186,19 @@
     <video id="video" playsinline autoplay muted></video>
     <canvas id="canvas"></canvas>
 
+    <div class="cam-gate" id="camGate">
+      <div class="cam-gate-card">
+        <h2>Сферична лінза · AR-камера</h2>
+        <p>Дозвольте доступ до камери, щоб порівняти сферичну, асферичну, ClearView та офісну лінзи в реальному часі.</p>
+        <button class="gate-primary" id="gateEnableBtn">Увімкнути камеру</button>
+        <button class="gate-secondary" id="gateSkipBtn">Продовжити зі сценою</button>
+      </div>
+    </div>
+
     <div class="hud-top">
       <div class="badge" id="infoBadge">
         <strong>Сферична лінза</strong>
-        Чітко в центрі кола; поза колом — щільне розмиття
+        Чітко в центрі кола; поза колом — глибоке розмиття
       </div>
       <div class="top-actions">
         <button class="btn-icon active" id="camBtn">Увімкнути камеру</button>
@@ -164,14 +226,14 @@
     </div>
 
     <div class="add-row hidden" id="addRow">
-      <button class="add-btn active" data-add="1.0">Add +1.00 (широка)</button>
-      <button class="add-btn" data-add="1.75">Add +1.75 (вужча)</button>
-      <button class="add-btn" data-add="2.25">Add +2.25 (вузька)</button>
+      <button class="add-btn active" data-add="1.0">Add +1.00</button>
+      <button class="add-btn" data-add="1.75">Add +1.75</button>
+      <button class="add-btn" data-add="2.25">Add +2.25</button>
     </div>
 
     <div class="row">
       <span>Розмиття</span>
-      <input type="range" id="strength" min="0.5" max="1.8" step="0.1" value="1.35" />
+      <input type="range" id="strength" min="0.5" max="2.0" step="0.1" value="1.5" />
       <button class="chip-btn active" id="guideToggle">Талія</button>
       <button class="chip-btn" id="splitToggle">50/50</button>
     </div>
@@ -191,11 +253,16 @@
     const srcCtx = srcCanvas.getContext('2d');
     const blurCanvas = document.createElement('canvas');
     const blurCtx = blurCanvas.getContext('2d');
+    const tmpCanvas = document.createElement('canvas');
+    const tmpCtx = tmpCanvas.getContext('2d');
     const maskCanvas = document.createElement('canvas');
     const maskCtx = maskCanvas.getContext('2d');
     const outCanvas = document.createElement('canvas');
     const outCtx = outCanvas.getContext('2d');
 
+    const camGate = document.getElementById('camGate');
+    const gateEnableBtn = document.getElementById('gateEnableBtn');
+    const gateSkipBtn = document.getElementById('gateSkipBtn');
     const badge = document.getElementById('infoBadge');
     const camBtn = document.getElementById('camBtn');
     const switchCamBtn = document.getElementById('switchCam');
@@ -216,11 +283,11 @@
     let stream = null;
 
     const MODE_INFO = {
-      sph: ['Сферична лінза', 'Чітко в центрі кола; поза колом — щільне розмиття'],
+      sph: ['Сферична лінза', 'Чітко в центрі кола; поза колом — глибоке розмиття'],
       as: ['Асферична лінза', 'Чітка зона ширша; розмиття по краях м\'якше'],
       clearview: ['ZEISS ClearView FreeForm', 'Рівна чіткість по всій поверхні лінзи'],
       office: ['ZEISS Office Lens (талія)', 'Коридор звужується зі зростанням Add'],
-      reading: ['Окуляри для читання', 'Чіткий лише планшет внизу; ПК і людина розмиті як +6…+8 D']
+      reading: ['Окуляри для читання', 'Чіткий лише низ (планшет); ПК і людина розмиті']
     };
 
     function updateBadge(note = '') {
@@ -232,6 +299,7 @@
 
     async function enableCamera() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        camGate.classList.add('hidden');
         updateBadge('Браузер не підтримує камеру. Відкрийте в Safari/Chrome.');
         return;
       }
@@ -247,12 +315,14 @@
         video.srcObject = stream;
         await video.play();
         sourceType = 'camera';
+        camGate.classList.add('hidden');
         camBtn.textContent = 'Картинка';
         camBtn.classList.remove('active');
         syncOfficeSrcButtons();
         updateBadge('Камеру увімкнено');
       } catch (err) {
         sourceType = 'demo';
+        camGate.classList.add('hidden');
         camBtn.textContent = 'Увімкнути камеру';
         camBtn.classList.add('active');
         syncOfficeSrcButtons();
@@ -269,6 +339,7 @@
           stream = null;
         }
         sourceType = 'demo';
+        camGate.classList.add('hidden');
         camBtn.textContent = 'Увімкнути камеру';
         camBtn.classList.add('active');
         syncOfficeSrcButtons();
@@ -282,101 +353,140 @@
       });
     }
 
-    // Статична сцена офісу: вгорі людина, по центру ноутбук/ПК, внизу планшет із текстом/графіками
     function drawOfficeScene(w, h) {
       const bg = srcCtx.createLinearGradient(0, 0, 0, h);
-      bg.addColorStop(0, '#cfd6de');
-      bg.addColorStop(0.55, '#e1e6ec');
-      bg.addColorStop(1, '#c3cad3');
+      bg.addColorStop(0, '#cfd5dc');
+      bg.addColorStop(0.45, '#e2e6ec');
+      bg.addColorStop(1, '#b8bec6');
       srcCtx.fillStyle = bg;
       srcCtx.fillRect(0, 0, w, h);
 
       const cx = w * 0.5;
 
-      // Верхня зона: людина за столом
+      const tableGrad = srcCtx.createLinearGradient(0, h * 0.30, 0, h);
+      tableGrad.addColorStop(0, '#d8dde2');
+      tableGrad.addColorStop(0.5, '#c7cdd4');
+      tableGrad.addColorStop(1, '#aeb5be');
+      srcCtx.fillStyle = tableGrad;
+      srcCtx.fillRect(0, h * 0.30, w, h * 0.70);
+
+      srcCtx.fillStyle = '#f3f5f8';
+      srcCtx.beginPath();
+      srcCtx.ellipse(cx, h * 0.25, w * 0.38, h * 0.17, 0, Math.PI, 0);
+      srcCtx.fill();
+      srcCtx.fillStyle = '#e3baa0';
+      srcCtx.beginPath();
+      srcCtx.arc(cx, h * 0.08, Math.min(w, h) * 0.095, 0, Math.PI * 2);
+      srcCtx.fill();
+
+      srcCtx.fillStyle = '#e3baa0';
+      srcCtx.beginPath();
+      srcCtx.ellipse(cx - w * 0.06, h * 0.31, w * 0.08, h * 0.04, -0.2, 0, Math.PI * 2);
+      srcCtx.ellipse(cx + w * 0.14, h * 0.31, w * 0.08, h * 0.04, 0.25, 0, Math.PI * 2);
+      srcCtx.fill();
+      srcCtx.strokeStyle = '#1e293b';
+      srcCtx.lineWidth = 3;
+      srcCtx.beginPath();
+      srcCtx.moveTo(cx + w * 0.02, h * 0.35);
+      srcCtx.lineTo(cx + w * 0.13, h * 0.24);
+      srcCtx.stroke();
+
+      const drawSheet = (x, y, sw, sh, angle) => {
+        srcCtx.save();
+        srcCtx.translate(x, y);
+        srcCtx.rotate(angle);
+        srcCtx.fillStyle = '#f8fafc';
+        srcCtx.fillRect(-sw / 2, -sh / 2, sw, sh);
+        srcCtx.fillStyle = '#64748b';
+        for (let i = 0; i < 4; i++) {
+          srcCtx.fillRect(-sw * 0.38, -sh * 0.32 + i * (sh * 0.16), sw * (0.55 + (i % 2) * 0.18), 3);
+        }
+        srcCtx.restore();
+      };
+      drawSheet(w * 0.13, h * 0.43, w * 0.22, h * 0.16, -0.14);
+      drawSheet(w * 0.87, h * 0.43, w * 0.22, h * 0.16, 0.14);
+
+      srcCtx.fillStyle = '#f8fafc';
+      srcCtx.beginPath();
+      srcCtx.ellipse(w * 0.90, h * 0.57, w * 0.06, h * 0.045, 0, 0, Math.PI * 2);
+      srcCtx.fill();
+      srcCtx.fillStyle = '#4b362a';
+      srcCtx.beginPath();
+      srcCtx.ellipse(w * 0.90, h * 0.565, w * 0.042, h * 0.03, 0, 0, Math.PI * 2);
+      srcCtx.fill();
+
+      srcCtx.save();
+      srcCtx.fillStyle = '#1e293b';
+      srcCtx.beginPath();
+      srcCtx.moveTo(w * 0.22, h * 0.27);
+      srcCtx.lineTo(w * 0.66, h * 0.36);
+      srcCtx.lineTo(w * 0.62, h * 0.59);
+      srcCtx.lineTo(w * 0.18, h * 0.51);
+      srcCtx.closePath();
+      srcCtx.fill();
+
       srcCtx.fillStyle = '#f1f5f9';
       srcCtx.beginPath();
-      srcCtx.ellipse(cx, h * 0.25, w * 0.34, h * 0.16, 0, Math.PI, 0);
-      srcCtx.fill();
-      srcCtx.fillStyle = '#e5bc9c';
-      srcCtx.beginPath();
-      srcCtx.arc(cx, h * 0.10, Math.min(w, h) * 0.085, 0, Math.PI * 2);
-      srcCtx.fill();
-      // Руки на столі
-      srcCtx.fillStyle = '#e5bc9c';
-      srcCtx.beginPath();
-      srcCtx.ellipse(cx - w * 0.10, h * 0.29, w * 0.06, h * 0.035, -0.25, 0, Math.PI * 2);
-      srcCtx.ellipse(cx + w * 0.11, h * 0.29, w * 0.06, h * 0.035, 0.25, 0, Math.PI * 2);
+      srcCtx.moveTo(w * 0.25, h * 0.30);
+      srcCtx.lineTo(w * 0.63, h * 0.38);
+      srcCtx.lineTo(w * 0.60, h * 0.55);
+      srcCtx.lineTo(w * 0.21, h * 0.48);
+      srcCtx.closePath();
       srcCtx.fill();
 
-      // Стіл
-      srcCtx.fillStyle = '#d3d9e0';
-      srcCtx.fillRect(0, h * 0.32, w, h * 0.68);
-
-      // Документи з боків
-      srcCtx.fillStyle = '#f8fafc';
-      srcCtx.fillRect(w * 0.06, h * 0.37, w * 0.20, h * 0.18);
-      srcCtx.fillRect(w * 0.74, h * 0.37, w * 0.20, h * 0.18);
-
-      // Центральна зона: ноутбук / ПК посередині
-      const lw = w * 0.44, lh = h * 0.23;
-      const lx = cx - lw * 0.5, ly = h * 0.34;
-      srcCtx.fillStyle = '#1e293b';
-      srcCtx.fillRect(lx - 5, ly - 5, lw + 10, lh + 10);
-      srcCtx.fillStyle = '#f8fafc';
-      srcCtx.fillRect(lx, ly, lw, lh);
-      srcCtx.fillStyle = '#0f62fe';
-      srcCtx.fillRect(lx + 10, ly + 10, lw - 20, lh * 0.22);
-      srcCtx.fillStyle = '#334155';
-      for (let i = 0; i < 4; i++) {
-        srcCtx.fillRect(lx + 14, ly + lh * 0.42 + i * (lh * 0.12), lw * (0.45 + (i % 2) * 0.25), 5);
-      }
-      // Клавіатура ноутбука
+      srcCtx.fillStyle = '#2563eb';
+      srcCtx.fillRect(w * 0.29, h * 0.36, w * 0.14, h * 0.045);
       srcCtx.fillStyle = '#475569';
-      srcCtx.fillRect(lx - w * 0.03, ly + lh + 5, lw + w * 0.06, h * 0.055);
+      for (let i = 0; i < 4; i++) {
+        srcCtx.fillRect(w * 0.29, h * 0.425 + i * (h * 0.022), w * (0.18 + (i % 2) * 0.08), 3);
+      }
 
-      // Нижня зона: планшет у руках (звіт / текст для читання)
-      const pw = w * 0.56, ph = h * 0.31;
-      const px = cx - pw * 0.5, py = h * 0.66;
+      srcCtx.fillStyle = '#334155';
+      srcCtx.beginPath();
+      srcCtx.moveTo(w * 0.18, h * 0.51);
+      srcCtx.lineTo(w * 0.62, h * 0.59);
+      srcCtx.lineTo(w * 0.50, h * 0.69);
+      srcCtx.lineTo(w * 0.06, h * 0.61);
+      srcCtx.closePath();
+      srcCtx.fill();
+      srcCtx.restore();
+
+      const pw = w * 0.54, ph = h * 0.33;
+      const px = cx - pw * 0.5, py = h * 0.64;
       srcCtx.fillStyle = '#0f172a';
       srcCtx.fillRect(px, py, pw, ph);
       srcCtx.fillStyle = '#f8fafc';
-      srcCtx.fillRect(px + 8, py + 8, pw - 16, ph - 16);
+      srcCtx.fillRect(px + 7, py + 7, pw - 14, ph - 14);
 
       srcCtx.fillStyle = '#0f172a';
       srcCtx.textAlign = 'left';
-      srcCtx.font = `700 ${Math.max(12, Math.round(w * 0.03))}px sans-serif`;
-      srcCtx.fillText('FINANCIAL REPORT', px + 16, py + 28);
+      srcCtx.font = `700 ${Math.max(12, Math.round(w * 0.028))}px sans-serif`;
+      srcCtx.fillText('FINANCIAL REPORT', px + 14, py + 26);
 
-      // Графік на планшеті
-      srcCtx.strokeStyle = '#0078d7';
+      srcCtx.strokeStyle = '#0f62fe';
       srcCtx.lineWidth = 2.5;
       srcCtx.beginPath();
-      srcCtx.moveTo(px + 16, py + 58);
-      srcCtx.lineTo(px + pw * 0.45, py + 42);
-      srcCtx.lineTo(px + pw * 0.72, py + 52);
-      srcCtx.lineTo(px + pw - 16, py + 36);
+      srcCtx.moveTo(px + 14, py + 56);
+      srcCtx.lineTo(px + pw * 0.45, py + 40);
+      srcCtx.lineTo(px + pw * 0.72, py + 50);
+      srcCtx.lineTo(px + pw - 14, py + 34);
       srcCtx.stroke();
 
-      // Стовпчики та рядки тексту
-      for (let i = 0; i < 6; i++) {
-        const bh = 14 + ((i * 11) % 34);
-        srcCtx.fillStyle = '#1e293b';
-        srcCtx.fillRect(px + 20 + i * ((pw - 48) / 6), py + ph - 20 - bh, 12, bh);
+      for (let i = 0; i < 7; i++) {
+        const bh = 12 + ((i * 13) % 36);
+        srcCtx.fillStyle = i % 2 === 0 ? '#1e293b' : '#475569';
+        srcCtx.fillRect(px + 18 + i * ((pw - 44) / 7), py + ph - 18 - bh, 11, bh);
       }
 
-      // Руки, що тримають планшет
-      srcCtx.fillStyle = '#e5bc9c';
+      srcCtx.fillStyle = '#e3baa0';
       srcCtx.beginPath();
-      srcCtx.ellipse(px + 6, py + ph * 0.72, w * 0.075, h * 0.07, -0.2, 0, Math.PI * 2);
-      srcCtx.ellipse(px + pw - 6, py + ph * 0.72, w * 0.075, h * 0.07, 0.2, 0, Math.PI * 2);
+      srcCtx.ellipse(px + 4, py + ph * 0.70, w * 0.08, h * 0.085, -0.2, 0, Math.PI * 2);
+      srcCtx.ellipse(px + pw - 4, py + ph * 0.70, w * 0.08, h * 0.085, 0.2, 0, Math.PI * 2);
       srcCtx.fill();
 
-      // Логотип ZEISS
       srcCtx.fillStyle = '#111827';
       srcCtx.fillRect(w - 64, h * 0.335, 52, 18);
       srcCtx.fillStyle = '#fff';
-      srcCtx.textAlign = 'left';
       srcCtx.font = '700 10px sans-serif';
       srcCtx.fillText('ZEISS', w - 53, h * 0.335 + 12);
     }
@@ -392,40 +502,55 @@
       srcCtx.drawImage(video, dx, dy, dw, dh);
     }
 
-    // Коридор ("талія") для офісної лінзи: чим вище Add, тим вужча зона
+    function buildHeavyBlur(w, h, passes, blurPx) {
+      const scale = 0.25;
+      const sw = Math.max(16, Math.round(w * scale));
+      const sh = Math.max(16, Math.round(h * scale));
+      tmpCanvas.width = sw;
+      tmpCanvas.height = sh;
+      blurCanvas.width = w;
+      blurCanvas.height = h;
+
+      tmpCtx.clearRect(0, 0, sw, sh);
+      tmpCtx.drawImage(srcCanvas, 0, 0, sw, sh);
+
+      for (let i = 0; i < passes; i++) {
+        tmpCtx.filter = `blur(${Math.max(4, Math.round(blurPx * scale))}px)`;
+        tmpCtx.drawImage(tmpCanvas, 0, 0, sw, sh);
+      }
+      tmpCtx.filter = 'none';
+
+      blurCtx.clearRect(0, 0, w, h);
+      blurCtx.filter = `blur(${Math.max(8, Math.round(blurPx * 0.65))}px)`;
+      blurCtx.drawImage(tmpCanvas, 0, 0, w, h);
+      blurCtx.filter = 'none';
+    }
+
     function waistBounds(yNorm, addVal) {
       const addFactor = addVal <= 1.0 ? 1.0 : addVal <= 1.75 ? 0.62 : 0.38;
       const centerHalf = 0.21 * addFactor;
       const topExpand = 0.21 * (0.6 + 0.4 * addFactor);
       const botExpand = 0.26 * (0.6 + 0.4 * addFactor);
-
       const tTop = Math.pow(Math.max(0, 0.46 - yNorm), 1.4);
       const tBot = Math.pow(Math.max(0, yNorm - 0.46), 1.3);
-
       const halfW = centerHalf + tTop * topExpand + tBot * botExpand;
       return [0.5 - halfW, 0.5 + halfW];
     }
 
     function renderMode(targetCtx, w, h, mode, strength) {
       srcCanvas.width = w; srcCanvas.height = h;
-      blurCanvas.width = w; blurCanvas.height = h;
       maskCanvas.width = w; maskCanvas.height = h;
 
       if (mode === 'reading') {
-        // Статична сцена: чіткий лише планшет внизу, ПК і людина розмиті як у сферичній по краю
         drawOfficeScene(w, h);
         targetCtx.drawImage(srcCanvas, 0, 0, w, h);
 
-        const readingBlurPx = Math.max(28, Math.round(Math.min(w, h) * 0.072 * strength));
-        blurCtx.clearRect(0, 0, w, h);
-        blurCtx.filter = `blur(${readingBlurPx}px)`;
-        blurCtx.drawImage(srcCanvas, 0, 0, w, h);
-        blurCtx.filter = 'none';
+        buildHeavyBlur(w, h, 4, 34 * strength);
 
         maskCtx.clearRect(0, 0, w, h);
         const grad = maskCtx.createLinearGradient(0, 0, 0, h);
         grad.addColorStop(0, 'rgba(255,255,255,1)');
-        grad.addColorStop(0.58, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.56, 'rgba(255,255,255,1)');
         grad.addColorStop(0.66, 'rgba(255,255,255,0)');
         grad.addColorStop(1, 'rgba(255,255,255,0)');
         maskCtx.fillStyle = grad;
@@ -451,12 +576,7 @@
 
       if (mode === 'office') {
         targetCtx.drawImage(srcCanvas, 0, 0, w, h);
-
-        const officeBlurPx = Math.max(24, Math.round(Math.min(w, h) * 0.055 * strength));
-        blurCtx.clearRect(0, 0, w, h);
-        blurCtx.filter = `blur(${officeBlurPx}px)`;
-        blurCtx.drawImage(srcCanvas, 0, 0, w, h);
-        blurCtx.filter = 'none';
+        buildHeavyBlur(w, h, 3, 28 * strength);
 
         maskCtx.clearRect(0, 0, w, h);
         maskCtx.save();
@@ -515,24 +635,18 @@
         return;
       }
 
-      // Сферична / Асферична: щільне розмиття поза центральним колом (без просвічування)
       const isSph = mode === 'sph';
-      const blurPx = Math.max(26, Math.round((isSph ? 34 : 18) * strength));
       const minSide = Math.min(w, h);
       const sharpR = minSide * (isSph ? 0.23 : 0.35);
-      const fullBlurR = minSide * (isSph ? 0.36 : 0.56);
+      const fullBlurR = minSide * (isSph ? 0.34 : 0.56);
 
       targetCtx.drawImage(srcCanvas, 0, 0, w, h);
-
-      blurCtx.clearRect(0, 0, w, h);
-      blurCtx.filter = `blur(${blurPx}px)`;
-      blurCtx.drawImage(srcCanvas, 0, 0, w, h);
-      blurCtx.filter = 'none';
+      buildHeavyBlur(w, h, isSph ? 4 : 2, (isSph ? 36 : 18) * strength);
 
       maskCtx.clearRect(0, 0, w, h);
       const grad = maskCtx.createRadialGradient(w * 0.5, h * 0.5, sharpR, w * 0.5, h * 0.5, fullBlurR);
       grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(0.35, `rgba(0,0,0,${isSph ? 0.96 : 0.65})`);
+      grad.addColorStop(0.28, `rgba(0,0,0,${isSph ? 0.98 : 0.72})`);
       grad.addColorStop(1, 'rgba(0,0,0,1)');
       maskCtx.fillStyle = grad;
       maskCtx.fillRect(0, 0, w, h);
@@ -574,6 +688,9 @@
       }
       requestAnimationFrame(loop);
     }
+
+    gateEnableBtn.addEventListener('click', () => enableCamera());
+    gateSkipBtn.addEventListener('click', () => setSource('demo'));
 
     camBtn.addEventListener('click', () => setSource(sourceType === 'camera' ? 'demo' : 'camera'));
     switchCamBtn.addEventListener('click', () => {
