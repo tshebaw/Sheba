@@ -135,7 +135,7 @@
     <div class="hud-top">
       <div class="badge" id="infoBadge">
         <strong>Сферична лінза</strong>
-        Натисніть «Увімкнути камеру» або тестуйте на сцені
+        Чіткий центр; по краях — м'яке оптичне розмиття як боке
       </div>
       <div class="top-actions">
         <button class="btn-icon active" id="camBtn">Увімкнути камеру</button>
@@ -168,10 +168,10 @@
     </div>
 
     <div class="row">
-      <span>Сила</span>
+      <span>Розмиття</span>
       <input type="range" id="strength" min="0.5" max="1.8" step="0.1" value="1.3" />
-      <button class="chip-btn active" id="gridToggle">Сітка</button>
-      <button class="chip-btn active" id="guideToggle">Контур</button>
+      <button class="chip-btn" id="gridToggle">Сітка</button>
+      <button class="chip-btn" id="guideToggle">Контур</button>
       <button class="chip-btn" id="splitToggle">50/50</button>
     </div>
   </div>
@@ -188,6 +188,10 @@
 
     const srcCanvas = document.createElement('canvas');
     const srcCtx = srcCanvas.getContext('2d');
+    const blurCanvas = document.createElement('canvas');
+    const blurCtx = blurCanvas.getContext('2d');
+    const maskCanvas = document.createElement('canvas');
+    const maskCtx = maskCanvas.getContext('2d');
     const outCanvas = document.createElement('canvas');
     const outCtx = outCanvas.getContext('2d');
 
@@ -202,20 +206,20 @@
     const splitLine = document.getElementById('splitLine');
     const strengthInput = document.getElementById('strength');
 
-    let sourceType = 'demo'; // стартуємо з демо-сцени, камеру вмикаємо по кліку
+    let sourceType = 'demo';
     let facingMode = 'environment';
     let currentMode = 'sph';
     let officeAdd = 1.0;
-    let showGrid = true;
-    let showGuides = true;
+    let showGrid = false;
+    let showGuides = false;
     let splitEnabled = false;
     let splitRatio = 0.5;
     let stream = null;
 
     const MODE_INFO = {
-      sph: ['Сферична лінза', 'Рівний центр; по краях — сильне викривлення ліній і розмиття'],
-      as: ['Асферична лінза', 'Викривлення менші, але краї все одно нерівні'],
-      clearview: ['ZEISS ClearView FreeForm', 'Рівні лінії та чіткість по всій поверхні лінзи'],
+      sph: ['Сферична лінза', 'Чіткий центр; по краях — сильне боке-розмиття'],
+      as: ['Асферична лінза', 'Центр ширший; бокове розмиття м\'якше та далі від центру'],
+      clearview: ['ZEISS ClearView FreeForm', 'Рівна різкість по всій поверхні лінзи'],
       office: ['ZEISS Office Lens (талія)', 'Зверху ширше, біля ПК — талія, внизу — текст']
     };
 
@@ -227,7 +231,7 @@
 
     async function enableCamera() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        updateBadge('Браузер не підтримує камеру в цьому вікні. Відкрийте в Safari/Chrome.');
+        updateBadge('Браузер не підтримує камеру. Відкрийте в Safari/Chrome.');
         return;
       }
       if (stream) {
@@ -251,7 +255,7 @@
         camBtn.textContent = 'Увімкнути камеру';
         camBtn.classList.add('active');
         syncOfficeSrcButtons();
-        updateBadge('Доступ до камери не надано (' + (err.name || 'помилка') + '). Перевірте дозвіл сайту.');
+        updateBadge('Доступ до камери не надано (' + (err.name || 'помилка') + ').');
       }
     }
 
@@ -285,11 +289,9 @@
       srcCtx.fillStyle = g;
       srcCtx.fillRect(0, 0, w, h);
 
-      // Вікно / офіс
       srcCtx.fillStyle = '#9bb3cd';
       srcCtx.fillRect(w * 0.05, h * 0.08, w * 0.44, h * 0.45);
 
-      // Співрозмовник
       const px = w * 0.74, py = h * 0.25;
       srcCtx.fillStyle = '#405675';
       srcCtx.beginPath();
@@ -300,11 +302,9 @@
       srcCtx.arc(px, py, Math.min(w, h) * 0.095, 0, Math.PI * 2);
       srcCtx.fill();
 
-      // Стіл
       srcCtx.fillStyle = '#cbd2da';
       srcCtx.fillRect(0, h * 0.62, w, h * 0.38);
 
-      // Монітор
       const mw = w * 0.38, mh = h * 0.32;
       const mx = w * 0.28, my = h * 0.31;
       srcCtx.fillStyle = '#eef2f6';
@@ -320,7 +320,6 @@
         srcCtx.fillRect(mx + 14, my + mh * 0.42 + i * (mh * 0.095), mw * (0.45 + (i % 2) * 0.22), 5);
       }
 
-      // Клавіатура / текст внизу
       const kw = w * 0.46, kh = h * 0.13;
       const kx = w * 0.24, ky = h * 0.77;
       srcCtx.fillStyle = '#475569';
@@ -333,35 +332,32 @@
       }
     }
 
-    function drawGrid(targetCtx, w, h, warpK) {
+    function drawCoverVideo(w, h) {
+      const vw = video.videoWidth || w;
+      const vh = video.videoHeight || h;
+      const scale = Math.max(w / vw, h / vh);
+      const dw = vw * scale;
+      const dh = vh * scale;
+      const dx = (w - dw) * 0.5;
+      const dy = (h - dh) * 0.5;
+      srcCtx.drawImage(video, dx, dy, dw, dh);
+    }
+
+    function drawSoftGrid(targetCtx, w, h) {
       targetCtx.save();
-      targetCtx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-      targetCtx.lineWidth = 1.2;
-      const lines = 10;
-      const steps = 24;
-
-      for (let i = 1; i < lines; i++) {
-        const u = i / lines;
+      targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      targetCtx.lineWidth = 1;
+      const step = Math.max(36, Math.round(Math.min(w, h) / 9));
+      for (let x = step; x < w; x += step) {
         targetCtx.beginPath();
-        for (let s = 0; s <= steps; s++) {
-          const v = s / steps;
-          const dx = u - 0.5, dy = v - 0.5;
-          const f = 1 + warpK * (dx * dx + dy * dy);
-          const x = (0.5 + dx * f) * w;
-          const y = (0.5 + dy * f) * h;
-          if (s === 0) targetCtx.moveTo(x, y); else targetCtx.lineTo(x, y);
-        }
+        targetCtx.moveTo(x, 0);
+        targetCtx.lineTo(x, h);
         targetCtx.stroke();
-
+      }
+      for (let y = step; y < h; y += step) {
         targetCtx.beginPath();
-        for (let s = 0; s <= steps; s++) {
-          const v = s / steps;
-          const dx = v - 0.5, dy = u - 0.5;
-          const f = 1 + warpK * (dx * dx + dy * dy);
-          const x = (0.5 + dx * f) * w;
-          const y = (0.5 + dy * f) * h;
-          if (s === 0) targetCtx.moveTo(x, y); else targetCtx.lineTo(x, y);
-        }
+        targetCtx.moveTo(0, y);
+        targetCtx.lineTo(w, y);
         targetCtx.stroke();
       }
       targetCtx.restore();
@@ -369,45 +365,70 @@
 
     function renderMode(targetCtx, w, h, mode, strength) {
       srcCanvas.width = w; srcCanvas.height = h;
+      blurCanvas.width = w; blurCanvas.height = h;
+      maskCanvas.width = w; maskCanvas.height = h;
+
       if (sourceType === 'camera' && video.readyState >= 2) {
-        srcCtx.drawImage(video, 0, 0, w, h);
+        drawCoverVideo(w, h);
       } else {
         drawDemoScene(w, h);
+      }
+
+      if (mode === 'clearview') {
+        targetCtx.drawImage(srcCanvas, 0, 0, w, h);
+        if (showGrid) drawSoftGrid(targetCtx, w, h);
+        return;
       }
 
       if (mode === 'office') {
         targetCtx.drawImage(srcCanvas, 0, 0, w, h);
 
-        const waist = officeAdd <= 1.0 ? 0.15 : officeAdd <= 1.75 ? 0.095 : 0.055;
+        blurCtx.clearRect(0, 0, w, h);
+        blurCtx.filter = `blur(${Math.round(18 * strength)}px)`;
+        blurCtx.drawImage(srcCanvas, 0, 0, w, h);
+        blurCtx.filter = 'none';
+
+        const waist = officeAdd <= 1.0 ? 0.16 : officeAdd <= 1.75 ? 0.105 : 0.065;
         const topW = waist + 0.22;
         const botW = waist + 0.18;
 
-        targetCtx.save();
-        targetCtx.beginPath();
-        const steps = 32;
+        maskCtx.clearRect(0, 0, w, h);
+        maskCtx.save();
+        maskCtx.beginPath();
+        const steps = 36;
         for (let i = 0; i <= steps; i++) {
           const t = i / steps;
           const y = t * h;
           const ny = t * 2 - 1;
           const halfW = (waist + (topW - waist) * Math.pow(Math.max(0, -ny), 1.2) + (botW - waist) * Math.pow(Math.max(0, ny), 1.2)) * w;
           const x = w * 0.5 - halfW;
-          if (i === 0) targetCtx.moveTo(x, y); else targetCtx.lineTo(x, y);
+          if (i === 0) maskCtx.moveTo(x, y); else maskCtx.lineTo(x, y);
         }
         for (let i = steps; i >= 0; i--) {
           const t = i / steps;
           const y = t * h;
           const ny = t * 2 - 1;
           const halfW = (waist + (topW - waist) * Math.pow(Math.max(0, -ny), 1.2) + (botW - waist) * Math.pow(Math.max(0, ny), 1.2)) * w;
-          targetCtx.lineTo(w * 0.5 + halfW, y);
+          maskCtx.lineTo(w * 0.5 + halfW, y);
         }
-        targetCtx.closePath();
+        maskCtx.closePath();
+        maskCtx.rect(w, 0, -w, h);
+        maskCtx.fillStyle = '#000';
+        maskCtx.fill('evenodd');
+        maskCtx.filter = `blur(${Math.round(w * 0.04)}px)`;
+        maskCtx.drawImage(maskCanvas, 0, 0);
+        maskCtx.filter = 'none';
+        maskCtx.restore();
 
-        // Затемнюємо/розмиваємо все поза коридором ("талією")
-        targetCtx.rect(w, 0, -w, h);
-        targetCtx.fillStyle = `rgba(226, 232, 240, ${Math.min(0.75, 0.48 * strength)})`;
-        targetCtx.fill('evenodd');
+        blurCtx.globalCompositeOperation = 'destination-in';
+        blurCtx.drawImage(maskCanvas, 0, 0);
+        blurCtx.globalCompositeOperation = 'source-over';
+        targetCtx.drawImage(blurCanvas, 0, 0);
 
         if (showGuides) {
+          targetCtx.save();
+          targetCtx.strokeStyle = 'rgba(255,255,255,0.75)';
+          targetCtx.lineWidth = 2;
           targetCtx.beginPath();
           for (let i = 0; i <= steps; i++) {
             const t = i / steps;
@@ -417,10 +438,7 @@
             const x = w * 0.5 - halfW;
             if (i === 0) targetCtx.moveTo(x, y); else targetCtx.lineTo(x, y);
           }
-          targetCtx.strokeStyle = 'rgba(255,255,255,0.85)';
-          targetCtx.lineWidth = 2;
           targetCtx.stroke();
-
           targetCtx.beginPath();
           for (let i = 0; i <= steps; i++) {
             const t = i / steps;
@@ -431,54 +449,53 @@
             if (i === 0) targetCtx.moveTo(x, y); else targetCtx.lineTo(x, y);
           }
           targetCtx.stroke();
+          targetCtx.restore();
         }
-        targetCtx.restore();
+        if (showGrid) drawSoftGrid(targetCtx, w, h);
         return;
       }
 
-      // Сферична / Асферична / ClearView через сітковий варп
-      const warpK = mode === 'sph' ? -0.45 * strength : mode === 'as' ? -0.18 * strength : 0;
-      const cols = 14, rows = 14;
-      targetCtx.clearRect(0, 0, w, h);
+      // Сферична / Асферична: цельный кадр + плавное боке по периферии
+      const isSph = mode === 'sph';
+      const blurPx = Math.round((isSph ? 24 : 13) * strength);
+      const innerR = Math.min(w, h) * (isSph ? 0.19 : 0.31);
+      const outerR = Math.max(w, h) * (isSph ? 0.56 : 0.74);
 
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const u0 = c / cols, v0 = r / rows;
-          const u1 = (c + 1) / cols, v1 = (r + 1) / rows;
-          const dx0 = u0 - 0.5, dy0 = v0 - 0.5;
-          const dx1 = u1 - 0.5, dy1 = v1 - 0.5;
-          const f0 = 1 + warpK * (dx0 * dx0 + dy0 * dy0);
-          const f1 = 1 + warpK * (dx1 * dx1 + dy1 * dy1);
+      targetCtx.drawImage(srcCanvas, 0, 0, w, h);
 
-          const x0 = (0.5 + dx0 * f0) * w;
-          const y0 = (0.5 + dy0 * f0) * h;
-          const x1 = (0.5 + dx1 * f1) * w;
-          const y1 = (0.5 + dy1 * f1) * h;
+      blurCtx.clearRect(0, 0, w, h);
+      blurCtx.filter = `blur(${blurPx}px)`;
+      // Лёгкое радиальное масштабирование только для размытого слоя (без швов и плиток)
+      const zoom = isSph ? 1.04 : 1.015;
+      blurCtx.drawImage(
+        srcCanvas,
+        (w - w * zoom) * 0.5,
+        (h - h * zoom) * 0.5,
+        w * zoom,
+        h * zoom
+      );
+      blurCtx.filter = 'none';
 
-          targetCtx.drawImage(
-            srcCanvas,
-            u0 * w, v0 * h, (u1 - u0) * w, (v1 - v0) * h,
-            x0, y0, Math.max(1, x1 - x0 + 0.5), Math.max(1, y1 - y0 + 0.5)
-          );
-        }
-      }
+      const grad = blurCtx.createRadialGradient(w * 0.5, h * 0.5, innerR, w * 0.5, h * 0.5, outerR);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.55, `rgba(0,0,0,${isSph ? 0.75 : 0.45})`);
+      grad.addColorStop(1, 'rgba(0,0,0,1)');
 
-      if (mode !== 'clearview') {
-        const rad = targetCtx.createRadialGradient(w/2, h/2, Math.min(w,h) * (mode === 'sph' ? 0.16 : 0.30), w/2, h/2, Math.max(w,h) * 0.72);
-        rad.addColorStop(0, 'rgba(0,0,0,0)');
-        rad.addColorStop(1, `rgba(15, 23, 42, ${mode === 'sph' ? 0.52 : 0.25})`);
-        targetCtx.fillStyle = rad;
-        targetCtx.fillRect(0, 0, w, h);
-      }
+      blurCtx.globalCompositeOperation = 'destination-in';
+      blurCtx.fillStyle = grad;
+      blurCtx.fillRect(0, 0, w, h);
+      blurCtx.globalCompositeOperation = 'source-over';
 
-      if (showGrid) drawGrid(targetCtx, w, h, warpK);
+      targetCtx.drawImage(blurCanvas, 0, 0);
+
+      if (showGrid) drawSoftGrid(targetCtx, w, h);
 
       if (showGuides) {
         targetCtx.save();
-        targetCtx.strokeStyle = 'rgba(255,255,255,0.55)';
-        targetCtx.lineWidth = 2;
+        targetCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+        targetCtx.lineWidth = 1.5;
         targetCtx.beginPath();
-        targetCtx.arc(w / 2, h / 2, Math.min(w, h) * 0.44, 0, Math.PI * 2);
+        targetCtx.arc(w * 0.5, h * 0.5, Math.min(w, h) * 0.42, 0, Math.PI * 2);
         targetCtx.stroke();
         targetCtx.restore();
       }
@@ -506,7 +523,6 @@
       requestAnimationFrame(loop);
     }
 
-    // Кнопки
     camBtn.addEventListener('click', () => setSource(sourceType === 'camera' ? 'demo' : 'camera'));
     switchCamBtn.addEventListener('click', () => {
       facingMode = facingMode === 'environment' ? 'user' : 'environment';
