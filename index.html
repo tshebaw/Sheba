@@ -100,7 +100,7 @@
       display: grid;
       place-items: center;
       padding: 18px;
-      background: rgba(7, 10, 16, 0.72);
+      background: rgba(7, 10, 16, 0.74);
       backdrop-filter: blur(6px);
     }
     .cam-gate-card {
@@ -115,17 +115,8 @@
       flex-direction: column;
       gap: 10px;
     }
-    .cam-gate-card h2 {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 700;
-    }
-    .cam-gate-card p {
-      margin: 0;
-      font-size: 12.5px;
-      line-height: 1.45;
-      color: var(--muted);
-    }
+    .cam-gate-card h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .cam-gate-card p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
     .gate-primary {
       background: var(--accent);
       color: #fff;
@@ -155,10 +146,10 @@
       flex-direction: column;
       gap: 8px;
     }
-    .modes, .add-row, .office-src-row { display: grid; gap: 6px; }
+    .modes, .add-row, .src-row { display: grid; gap: 6px; }
     .modes { grid-template-columns: repeat(5, 1fr); }
     .add-row { grid-template-columns: repeat(3, 1fr); }
-    .office-src-row { grid-template-columns: repeat(2, 1fr); }
+    .src-row { grid-template-columns: repeat(2, 1fr); }
     .mode-btn, .add-btn, .chip-btn, .src-btn {
       background: rgba(255,255,255,0.07);
       color: var(--text);
@@ -189,16 +180,16 @@
     <div class="cam-gate" id="camGate">
       <div class="cam-gate-card">
         <h2>Сферична лінза · AR-камера</h2>
-        <p>Дозвольте доступ до камери, щоб порівняти сферичну, асферичну, ClearView та офісну лінзи в реальному часі.</p>
+        <p>Дозвольте доступ до камери для живого порівняння лінз або продовжіть зі статичними схемами.</p>
         <button class="gate-primary" id="gateEnableBtn">Увімкнути камеру</button>
-        <button class="gate-secondary" id="gateSkipBtn">Продовжити зі сценою</button>
+        <button class="gate-secondary" id="gateSkipBtn">Продовжити з картинкою</button>
       </div>
     </div>
 
     <div class="hud-top">
       <div class="badge" id="infoBadge">
         <strong>Сферична лінза</strong>
-        Чітко в центрі кола; поза колом — глибоке розмиття
+        Статична схема · Камера: глибоке розмиття поза центром
       </div>
       <div class="top-actions">
         <button class="btn-icon active" id="camBtn">Увімкнути камеру</button>
@@ -220,15 +211,15 @@
       <button class="mode-btn" data-mode="reading">Для читання</button>
     </div>
 
-    <div class="office-src-row hidden" id="officeSrcRow">
-      <button class="src-btn active" data-src="demo">Картинка (офіс)</button>
+    <div class="src-row" id="srcRow">
+      <button class="src-btn active" data-src="demo">Картинка</button>
       <button class="src-btn" data-src="camera">Камера</button>
     </div>
 
     <div class="add-row hidden" id="addRow">
-      <button class="add-btn active" data-add="1.0">Add +1.00</button>
-      <button class="add-btn" data-add="1.75">Add +1.75</button>
-      <button class="add-btn" data-add="2.25">Add +2.25</button>
+      <button class="add-btn active" data-add="1.0">Add +1.00 (широка)</button>
+      <button class="add-btn" data-add="1.75">Add +1.75 (вужча)</button>
+      <button class="add-btn" data-add="2.25">Add +2.25 (вузька)</button>
     </div>
 
     <div class="row">
@@ -244,6 +235,29 @@
       const tg = window.Telegram?.WebApp;
       if (tg) { tg.ready(); tg.expand(); }
     } catch (_) {}
+
+    const IMAGE_FILES = {
+      sph: ['IMG_0711.png', 'sph.png'],
+      as: ['IMG_0712.png', 'as.png'],
+      office: ['office.jpg', 'office.png', 'IMG_0699.png']
+    };
+
+    const images = {};
+    function loadImageWithFallback(key, candidates) {
+      const img = new Image();
+      let idx = 0;
+      images[key] = { img, loaded: false };
+      img.onload = () => { images[key].loaded = true; updateBadge(); };
+      img.onerror = () => {
+        idx += 1;
+        if (idx < candidates.length) img.src = candidates[idx];
+      };
+      img.src = candidates[0];
+    }
+
+    loadImageWithFallback('sph', IMAGE_FILES.sph);
+    loadImageWithFallback('as', IMAGE_FILES.as);
+    loadImageWithFallback('office', IMAGE_FILES.office);
 
     const video = document.getElementById('video');
     const canvas = document.getElementById('canvas');
@@ -267,7 +281,7 @@
     const camBtn = document.getElementById('camBtn');
     const switchCamBtn = document.getElementById('switchCam');
     const addRow = document.getElementById('addRow');
-    const officeSrcRow = document.getElementById('officeSrcRow');
+    const srcRow = document.getElementById('srcRow');
     const guideToggle = document.getElementById('guideToggle');
     const splitToggle = document.getElementById('splitToggle');
     const splitLine = document.getElementById('splitLine');
@@ -283,18 +297,27 @@
     let stream = null;
 
     const MODE_INFO = {
-      sph: ['Сферична лінза', 'Чітко в центрі кола; поза колом — глибоке розмиття'],
-      as: ['Асферична лінза', 'Чітка зона ширша; розмиття по краях м\'якше'],
+      sph: ['Сферична лінза', 'Вузький чіткий центр; глибоке розмиття по краях'],
+      as: ['Асферична лінза', 'Ширша зона чіткого зору; м\'якше розмиття по краях'],
       clearview: ['ZEISS ClearView FreeForm', 'Рівна чіткість по всій поверхні лінзи'],
       office: ['ZEISS Office Lens (талія)', 'Коридор звужується зі зростанням Add'],
-      reading: ['Окуляри для читання', 'Чіткий лише низ (планшет); ПК і людина розмиті']
+      reading: ['Окуляри для читання', 'Чітка лише книга внизу; ПК і людина розмиті']
     };
 
     function updateBadge(note = '') {
       const [t, d] = MODE_INFO[currentMode];
-      const srcLabel = currentMode === 'office' ? (sourceType === 'camera' ? ' · Камера' : ' · Картинка') : '';
-      const extra = currentMode === 'office' ? ` · Add +${officeAdd.toFixed(2)}${srcLabel}` : '';
-      badge.innerHTML = `<strong>${t}${extra}</strong>${note || d}`;
+      const srcLabel = currentMode === 'reading'
+        ? ' · Статика'
+        : (sourceType === 'camera' ? ' · Камера' : ' · Картинка');
+      const extra = currentMode === 'office' ? ` · Add +${officeAdd.toFixed(2)}` : '';
+      let hint = '';
+      if (sourceType === 'demo' || currentMode === 'reading') {
+        const key = currentMode === 'reading' ? 'office' : currentMode;
+        if (images[key] && !images[key].loaded) {
+          hint = ` (очікується ${IMAGE_FILES[key]?.[0] || 'файл'})`;
+        }
+      }
+      badge.innerHTML = `<strong>${t}${extra}${srcLabel}</strong>${note || d}${hint}`;
     }
 
     async function enableCamera() {
@@ -318,14 +341,14 @@
         camGate.classList.add('hidden');
         camBtn.textContent = 'Картинка';
         camBtn.classList.remove('active');
-        syncOfficeSrcButtons();
+        syncSrcButtons();
         updateBadge('Камеру увімкнено');
       } catch (err) {
         sourceType = 'demo';
         camGate.classList.add('hidden');
         camBtn.textContent = 'Увімкнути камеру';
         camBtn.classList.add('active');
-        syncOfficeSrcButtons();
+        syncSrcButtons();
         updateBadge('Доступ до камери не надано (' + (err.name || 'помилка') + ').');
       }
     }
@@ -342,164 +365,36 @@
         camGate.classList.add('hidden');
         camBtn.textContent = 'Увімкнути камеру';
         camBtn.classList.add('active');
-        syncOfficeSrcButtons();
+        syncSrcButtons();
         updateBadge();
       }
     }
 
-    function syncOfficeSrcButtons() {
+    function syncSrcButtons() {
       document.querySelectorAll('.src-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.src === sourceType);
       });
     }
 
-    function drawOfficeScene(w, h) {
-      const bg = srcCtx.createLinearGradient(0, 0, 0, h);
-      bg.addColorStop(0, '#cfd5dc');
-      bg.addColorStop(0.45, '#e2e6ec');
-      bg.addColorStop(1, '#b8bec6');
-      srcCtx.fillStyle = bg;
-      srcCtx.fillRect(0, 0, w, h);
-
-      const cx = w * 0.5;
-
-      const tableGrad = srcCtx.createLinearGradient(0, h * 0.30, 0, h);
-      tableGrad.addColorStop(0, '#d8dde2');
-      tableGrad.addColorStop(0.5, '#c7cdd4');
-      tableGrad.addColorStop(1, '#aeb5be');
-      srcCtx.fillStyle = tableGrad;
-      srcCtx.fillRect(0, h * 0.30, w, h * 0.70);
-
-      srcCtx.fillStyle = '#f3f5f8';
-      srcCtx.beginPath();
-      srcCtx.ellipse(cx, h * 0.25, w * 0.38, h * 0.17, 0, Math.PI, 0);
-      srcCtx.fill();
-      srcCtx.fillStyle = '#e3baa0';
-      srcCtx.beginPath();
-      srcCtx.arc(cx, h * 0.08, Math.min(w, h) * 0.095, 0, Math.PI * 2);
-      srcCtx.fill();
-
-      srcCtx.fillStyle = '#e3baa0';
-      srcCtx.beginPath();
-      srcCtx.ellipse(cx - w * 0.06, h * 0.31, w * 0.08, h * 0.04, -0.2, 0, Math.PI * 2);
-      srcCtx.ellipse(cx + w * 0.14, h * 0.31, w * 0.08, h * 0.04, 0.25, 0, Math.PI * 2);
-      srcCtx.fill();
-      srcCtx.strokeStyle = '#1e293b';
-      srcCtx.lineWidth = 3;
-      srcCtx.beginPath();
-      srcCtx.moveTo(cx + w * 0.02, h * 0.35);
-      srcCtx.lineTo(cx + w * 0.13, h * 0.24);
-      srcCtx.stroke();
-
-      const drawSheet = (x, y, sw, sh, angle) => {
-        srcCtx.save();
-        srcCtx.translate(x, y);
-        srcCtx.rotate(angle);
-        srcCtx.fillStyle = '#f8fafc';
-        srcCtx.fillRect(-sw / 2, -sh / 2, sw, sh);
-        srcCtx.fillStyle = '#64748b';
-        for (let i = 0; i < 4; i++) {
-          srcCtx.fillRect(-sw * 0.38, -sh * 0.32 + i * (sh * 0.16), sw * (0.55 + (i % 2) * 0.18), 3);
-        }
-        srcCtx.restore();
-      };
-      drawSheet(w * 0.13, h * 0.43, w * 0.22, h * 0.16, -0.14);
-      drawSheet(w * 0.87, h * 0.43, w * 0.22, h * 0.16, 0.14);
-
-      srcCtx.fillStyle = '#f8fafc';
-      srcCtx.beginPath();
-      srcCtx.ellipse(w * 0.90, h * 0.57, w * 0.06, h * 0.045, 0, 0, Math.PI * 2);
-      srcCtx.fill();
-      srcCtx.fillStyle = '#4b362a';
-      srcCtx.beginPath();
-      srcCtx.ellipse(w * 0.90, h * 0.565, w * 0.042, h * 0.03, 0, 0, Math.PI * 2);
-      srcCtx.fill();
-
-      srcCtx.save();
-      srcCtx.fillStyle = '#1e293b';
-      srcCtx.beginPath();
-      srcCtx.moveTo(w * 0.22, h * 0.27);
-      srcCtx.lineTo(w * 0.66, h * 0.36);
-      srcCtx.lineTo(w * 0.62, h * 0.59);
-      srcCtx.lineTo(w * 0.18, h * 0.51);
-      srcCtx.closePath();
-      srcCtx.fill();
-
-      srcCtx.fillStyle = '#f1f5f9';
-      srcCtx.beginPath();
-      srcCtx.moveTo(w * 0.25, h * 0.30);
-      srcCtx.lineTo(w * 0.63, h * 0.38);
-      srcCtx.lineTo(w * 0.60, h * 0.55);
-      srcCtx.lineTo(w * 0.21, h * 0.48);
-      srcCtx.closePath();
-      srcCtx.fill();
-
-      srcCtx.fillStyle = '#2563eb';
-      srcCtx.fillRect(w * 0.29, h * 0.36, w * 0.14, h * 0.045);
-      srcCtx.fillStyle = '#475569';
-      for (let i = 0; i < 4; i++) {
-        srcCtx.fillRect(w * 0.29, h * 0.425 + i * (h * 0.022), w * (0.18 + (i % 2) * 0.08), 3);
-      }
-
-      srcCtx.fillStyle = '#334155';
-      srcCtx.beginPath();
-      srcCtx.moveTo(w * 0.18, h * 0.51);
-      srcCtx.lineTo(w * 0.62, h * 0.59);
-      srcCtx.lineTo(w * 0.50, h * 0.69);
-      srcCtx.lineTo(w * 0.06, h * 0.61);
-      srcCtx.closePath();
-      srcCtx.fill();
-      srcCtx.restore();
-
-      const pw = w * 0.54, ph = h * 0.33;
-      const px = cx - pw * 0.5, py = h * 0.64;
-      srcCtx.fillStyle = '#0f172a';
-      srcCtx.fillRect(px, py, pw, ph);
-      srcCtx.fillStyle = '#f8fafc';
-      srcCtx.fillRect(px + 7, py + 7, pw - 14, ph - 14);
-
-      srcCtx.fillStyle = '#0f172a';
-      srcCtx.textAlign = 'left';
-      srcCtx.font = `700 ${Math.max(12, Math.round(w * 0.028))}px sans-serif`;
-      srcCtx.fillText('FINANCIAL REPORT', px + 14, py + 26);
-
-      srcCtx.strokeStyle = '#0f62fe';
-      srcCtx.lineWidth = 2.5;
-      srcCtx.beginPath();
-      srcCtx.moveTo(px + 14, py + 56);
-      srcCtx.lineTo(px + pw * 0.45, py + 40);
-      srcCtx.lineTo(px + pw * 0.72, py + 50);
-      srcCtx.lineTo(px + pw - 14, py + 34);
-      srcCtx.stroke();
-
-      for (let i = 0; i < 7; i++) {
-        const bh = 12 + ((i * 13) % 36);
-        srcCtx.fillStyle = i % 2 === 0 ? '#1e293b' : '#475569';
-        srcCtx.fillRect(px + 18 + i * ((pw - 44) / 7), py + ph - 18 - bh, 11, bh);
-      }
-
-      srcCtx.fillStyle = '#e3baa0';
-      srcCtx.beginPath();
-      srcCtx.ellipse(px + 4, py + ph * 0.70, w * 0.08, h * 0.085, -0.2, 0, Math.PI * 2);
-      srcCtx.ellipse(px + pw - 4, py + ph * 0.70, w * 0.08, h * 0.085, 0.2, 0, Math.PI * 2);
-      srcCtx.fill();
-
-      srcCtx.fillStyle = '#111827';
-      srcCtx.fillRect(w - 64, h * 0.335, 52, 18);
-      srcCtx.fillStyle = '#fff';
-      srcCtx.font = '700 10px sans-serif';
-      srcCtx.fillText('ZEISS', w - 53, h * 0.335 + 12);
-    }
-
-    function drawCoverVideo(w, h) {
-      const vw = video.videoWidth || w;
-      const vh = video.videoHeight || h;
-      const scale = Math.max(w / vw, h / vh);
-      const dw = vw * scale;
-      const dh = vh * scale;
+    function drawCoverSource(targetCtx, source, sw, sh, w, h) {
+      const scale = Math.max(w / sw, h / sh);
+      const dw = sw * scale;
+      const dh = sh * scale;
       const dx = (w - dw) * 0.5;
       const dy = (h - dh) * 0.5;
-      srcCtx.drawImage(video, dx, dy, dw, dh);
+      targetCtx.drawImage(source, dx, dy, dw, dh);
+    }
+
+    function drawFallbackCard(w, h, title, fileHint) {
+      srcCtx.fillStyle = '#111827';
+      srcCtx.fillRect(0, 0, w, h);
+      srcCtx.fillStyle = '#f8fafc';
+      srcCtx.font = '700 18px sans-serif';
+      srcCtx.textAlign = 'center';
+      srcCtx.fillText(title, w * 0.5, h * 0.46);
+      srcCtx.fillStyle = '#94a3b8';
+      srcCtx.font = '500 13px sans-serif';
+      srcCtx.fillText(`Завантажте ${fileHint} у корінь репозиторію`, w * 0.5, h * 0.53);
     }
 
     function buildHeavyBlur(w, h, passes, blurPx) {
@@ -526,13 +421,14 @@
       blurCtx.filter = 'none';
     }
 
+    // Коридор ("талія") для офісної лінзи: чим вище Add, тим вужча зона
     function waistBounds(yNorm, addVal) {
-      const addFactor = addVal <= 1.0 ? 1.0 : addVal <= 1.75 ? 0.62 : 0.38;
-      const centerHalf = 0.21 * addFactor;
-      const topExpand = 0.21 * (0.6 + 0.4 * addFactor);
-      const botExpand = 0.26 * (0.6 + 0.4 * addFactor);
-      const tTop = Math.pow(Math.max(0, 0.46 - yNorm), 1.4);
-      const tBot = Math.pow(Math.max(0, yNorm - 0.46), 1.3);
+      const addFactor = addVal <= 1.0 ? 1.0 : addVal <= 1.75 ? 0.62 : 0.36;
+      const centerHalf = 0.24 * addFactor;
+      const topExpand = 0.22 * (0.65 + 0.35 * addFactor);
+      const botExpand = 0.26 * (0.65 + 0.35 * addFactor);
+      const tTop = Math.pow(Math.max(0, 0.48 - yNorm), 1.35);
+      const tBot = Math.pow(Math.max(0, yNorm - 0.48), 1.25);
       const halfW = centerHalf + tTop * topExpand + tBot * botExpand;
       return [0.5 - halfW, 0.5 + halfW];
     }
@@ -541,17 +437,22 @@
       srcCanvas.width = w; srcCanvas.height = h;
       maskCanvas.width = w; maskCanvas.height = h;
 
+      // Окуляри для читання: завжди статика на базі офісної сцени — чітко лише книга внизу
       if (mode === 'reading') {
-        drawOfficeScene(w, h);
+        const off = images.office;
+        if (off && off.loaded) {
+          drawCoverSource(srcCtx, off.img, off.img.naturalWidth, off.img.naturalHeight, w, h);
+        } else {
+          drawFallbackCard(w, h, 'Окуляри для читання', 'office.jpg');
+        }
         targetCtx.drawImage(srcCanvas, 0, 0, w, h);
 
         buildHeavyBlur(w, h, 4, 34 * strength);
-
         maskCtx.clearRect(0, 0, w, h);
         const grad = maskCtx.createLinearGradient(0, 0, 0, h);
         grad.addColorStop(0, 'rgba(255,255,255,1)');
-        grad.addColorStop(0.56, 'rgba(255,255,255,1)');
-        grad.addColorStop(0.66, 'rgba(255,255,255,0)');
+        grad.addColorStop(0.62, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.73, 'rgba(255,255,255,0)');
         grad.addColorStop(1, 'rgba(255,255,255,0)');
         maskCtx.fillStyle = grad;
         maskCtx.fillRect(0, 0, w, h);
@@ -563,10 +464,113 @@
         return;
       }
 
-      if (sourceType === 'camera' && video.readyState >= 2) {
-        drawCoverVideo(w, h);
+      // Статичний режим: використовуємо готові картинки для сфери, асферики та офісу
+      if (sourceType === 'demo') {
+        if (mode === 'sph') {
+          const item = images.sph;
+          if (item && item.loaded) {
+            drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
+          } else {
+            drawFallbackCard(w, h, 'Сферична лінза', 'IMG_0711.png');
+          }
+          targetCtx.drawImage(srcCanvas, 0, 0, w, h);
+          return;
+        }
+        if (mode === 'as') {
+          const item = images.as;
+          if (item && item.loaded) {
+            drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
+          } else {
+            drawFallbackCard(w, h, 'Асферична лінза', 'IMG_0712.png');
+          }
+          targetCtx.drawImage(srcCanvas, 0, 0, w, h);
+          return;
+        }
+        if (mode === 'clearview') {
+          const item = images.as;
+          if (item && item.loaded) {
+            drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
+          } else {
+            drawFallbackCard(w, h, 'ClearView FreeForm', 'IMG_0712.png');
+          }
+          targetCtx.drawImage(srcCanvas, 0, 0, w, h);
+          return;
+        }
+        if (mode === 'office') {
+          const item = images.office;
+          if (item && item.loaded) {
+            drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
+          } else {
+            drawFallbackCard(w, h, 'Офісна лінза', 'office.jpg');
+          }
+          targetCtx.drawImage(srcCanvas, 0, 0, w, h);
+
+          // Для Add +1.00 залишаємо широку талію як на картинці; вище Add — звужуємо
+          if (officeAdd > 1.05) {
+            buildHeavyBlur(w, h, 3, 28 * strength);
+            maskCtx.clearRect(0, 0, w, h);
+            maskCtx.save();
+            maskCtx.fillStyle = '#fff';
+            maskCtx.fillRect(0, 0, w, h);
+
+            const steps = 40;
+            maskCtx.globalCompositeOperation = 'destination-out';
+            maskCtx.beginPath();
+            for (let i = 0; i <= steps; i++) {
+              const yNorm = i / steps;
+              const [l] = waistBounds(yNorm, officeAdd);
+              const x = l * w, y = yNorm * h;
+              if (i === 0) maskCtx.moveTo(x, y); else maskCtx.lineTo(x, y);
+            }
+            for (let i = steps; i >= 0; i--) {
+              const yNorm = i / steps;
+              const [, r] = waistBounds(yNorm, officeAdd);
+              maskCtx.lineTo(r * w, yNorm * h);
+            }
+            maskCtx.closePath();
+            maskCtx.filter = `blur(${Math.round(w * 0.035)}px)`;
+            maskCtx.fill();
+            maskCtx.filter = 'none';
+            maskCtx.restore();
+
+            blurCtx.globalCompositeOperation = 'destination-in';
+            blurCtx.drawImage(maskCanvas, 0, 0);
+            blurCtx.globalCompositeOperation = 'source-over';
+            targetCtx.drawImage(blurCanvas, 0, 0);
+          }
+
+          if (showGuides) {
+            const steps = 40;
+            targetCtx.save();
+            targetCtx.strokeStyle = 'rgba(239, 68, 68, 0.88)';
+            targetCtx.lineWidth = Math.max(2, w * 0.0045);
+            targetCtx.beginPath();
+            for (let i = 0; i <= steps; i++) {
+              const yNorm = i / steps;
+              const [l] = waistBounds(yNorm, officeAdd);
+              const x = l * w, y = yNorm * h;
+              if (i === 0) targetCtx.moveTo(x, y); else targetCtx.lineTo(x, y);
+            }
+            targetCtx.stroke();
+            targetCtx.beginPath();
+            for (let i = 0; i <= steps; i++) {
+              const yNorm = i / steps;
+              const [, r] = waistBounds(yNorm, officeAdd);
+              const x = r * w, y = yNorm * h;
+              if (i === 0) targetCtx.moveTo(x, y); else targetCtx.lineTo(x, y);
+            }
+            targetCtx.stroke();
+            targetCtx.restore();
+          }
+          return;
+        }
+      }
+
+      // Режим живої камери
+      if (video.readyState >= 2) {
+        drawCoverSource(srcCtx, video, video.videoWidth || w, video.videoHeight || h, w, h);
       } else {
-        drawOfficeScene(w, h);
+        drawFallbackCard(w, h, 'Очікування камери…', 'або оберіть Картинка');
       }
 
       if (mode === 'clearview') {
@@ -612,7 +616,6 @@
           targetCtx.save();
           targetCtx.strokeStyle = 'rgba(239, 68, 68, 0.9)';
           targetCtx.lineWidth = Math.max(2, w * 0.0045);
-
           targetCtx.beginPath();
           for (let i = 0; i <= steps; i++) {
             const yNorm = i / steps;
@@ -621,7 +624,6 @@
             if (i === 0) targetCtx.moveTo(x, y); else targetCtx.lineTo(x, y);
           }
           targetCtx.stroke();
-
           targetCtx.beginPath();
           for (let i = 0; i <= steps; i++) {
             const yNorm = i / steps;
@@ -635,6 +637,7 @@
         return;
       }
 
+      // Сферична / Асферична на камері
       const isSph = mode === 'sph';
       const minSide = Math.min(w, h);
       const sharpR = minSide * (isSph ? 0.23 : 0.35);
@@ -705,8 +708,9 @@
         btn.classList.add('active');
         currentMode = btn.dataset.mode;
         const isOffice = currentMode === 'office';
+        const isReading = currentMode === 'reading';
         addRow.classList.toggle('hidden', !isOffice);
-        officeSrcRow.classList.toggle('hidden', !isOffice);
+        srcRow.classList.toggle('hidden', isReading);
         updateBadge();
       });
     });
