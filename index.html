@@ -236,13 +236,16 @@
       if (tg) { tg.ready(); tg.expand(); }
     } catch (_) {}
 
-        const IMAGE_FILES = {
+    const IMAGE_FILES = {
       sph: ['IMG_0711.png', 'sph.png'],
       as: ['IMG_0712.png', 'as.png'],
+      clearview: ['IMG_0716.png', 'IMG_0716.jpg', 'clearview.png', 'clearview.jpg'],
       office: [
-        '961A3D83-BCDB-4BC1-A67C-7254B36B85EE.jpeg',
+        'IMG_0718.png',
+        'IMG_0718.jpg',
         'office.jpg',
-        'office.png'
+        'office.png',
+        '961A3D83-BCDB-4BC1-A67C-7254B36B85EE.jpeg'
       ]
     };
 
@@ -261,6 +264,7 @@
 
     loadImageWithFallback('sph', IMAGE_FILES.sph);
     loadImageWithFallback('as', IMAGE_FILES.as);
+    loadImageWithFallback('clearview', IMAGE_FILES.clearview);
     loadImageWithFallback('office', IMAGE_FILES.office);
 
     const video = document.getElementById('video');
@@ -441,13 +445,13 @@
       srcCanvas.width = w; srcCanvas.height = h;
       maskCanvas.width = w; maskCanvas.height = h;
 
-      // Окуляри для читання: завжди статика на базі офісної сцени — чітко лише книга внизу
+      // Окуляри для читання: статика на базі офісної сцени — чітко лише книга внизу
       if (mode === 'reading') {
         const off = images.office;
         if (off && off.loaded) {
           drawCoverSource(srcCtx, off.img, off.img.naturalWidth, off.img.naturalHeight, w, h);
         } else {
-          drawFallbackCard(w, h, 'Окуляри для читання', 'office.jpg');
+          drawFallbackCard(w, h, 'Окуляри для читання', 'IMG_0718.png');
         }
         targetCtx.drawImage(srcCanvas, 0, 0, w, h);
 
@@ -468,34 +472,16 @@
         return;
       }
 
-      // Статичний режим: використовуємо готові картинки для сфери, асферики та офісу
+      // Статичний режим: готові референси для кожного дизайну
       if (sourceType === 'demo') {
-        if (mode === 'sph') {
-          const item = images.sph;
+        if (mode === 'sph' || mode === 'as' || mode === 'clearview') {
+          const item = images[mode];
+          const fallbackName = IMAGE_FILES[mode]?.[0] || 'image.png';
+          const title = MODE_INFO[mode]?.[0] || mode;
           if (item && item.loaded) {
             drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
           } else {
-            drawFallbackCard(w, h, 'Сферична лінза', 'IMG_0711.png');
-          }
-          targetCtx.drawImage(srcCanvas, 0, 0, w, h);
-          return;
-        }
-        if (mode === 'as') {
-          const item = images.as;
-          if (item && item.loaded) {
-            drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
-          } else {
-            drawFallbackCard(w, h, 'Асферична лінза', 'IMG_0712.png');
-          }
-          targetCtx.drawImage(srcCanvas, 0, 0, w, h);
-          return;
-        }
-        if (mode === 'clearview') {
-          const item = images.as;
-          if (item && item.loaded) {
-            drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
-          } else {
-            drawFallbackCard(w, h, 'ClearView FreeForm', 'IMG_0712.png');
+            drawFallbackCard(w, h, title, fallbackName);
           }
           targetCtx.drawImage(srcCanvas, 0, 0, w, h);
           return;
@@ -505,7 +491,7 @@
           if (item && item.loaded) {
             drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
           } else {
-            drawFallbackCard(w, h, 'Офісна лінза', 'office.jpg');
+            drawFallbackCard(w, h, 'Офісна лінза', 'IMG_0718.png');
           }
           targetCtx.drawImage(srcCanvas, 0, 0, w, h);
 
