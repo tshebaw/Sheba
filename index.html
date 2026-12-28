@@ -42,6 +42,28 @@
       object-fit: cover;
     }
     video { opacity: 0; pointer-events: none; }
+    .split-line {
+      position: absolute;
+      top: 0; bottom: 0;
+      width: 2px;
+      background: #fff;
+      box-shadow: 0 0 10px rgba(0,0,0,0.85);
+      z-index: 5;
+      touch-action: none;
+    }
+    .split-knob {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 38px; height: 38px;
+      border-radius: 50%;
+      background: var(--panel);
+      border: 2px solid #fff;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      font-weight: 700;
+    }
     .hud-top {
       position: absolute;
       top: 10px; left: 10px; right: 10px;
@@ -197,6 +219,26 @@
       background: var(--accent);
       border-color: #5cb0ff;
     }
+    .bottom-row {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+    .chip-btn {
+      background: rgba(255,255,255,0.07);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 9px;
+      padding: 7px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip-btn.active {
+      border-color: #5cb0ff;
+      color: #fff;
+      background: rgba(0,120,215,0.32);
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -222,6 +264,10 @@
         <button class="btn-icon active" id="camBtn">Увімкнути камеру</button>
         <button class="btn-icon" id="switchCam">Камера: Тил</button>
       </div>
+    </div>
+
+    <div class="split-line" id="splitLine" style="left: 50%; display: none;">
+      <div class="split-knob">↔</div>
     </div>
   </div>
 
@@ -262,6 +308,10 @@
       <button class="add-btn" data-add="1.75">Add +1.75 (вужча)</button>
       <button class="add-btn" data-add="2.25">Add +2.25 (вузька)</button>
     </div>
+
+    <div class="bottom-row" id="bottomRow">
+      <button class="chip-btn" id="splitToggle">50/50</button>
+    </div>
   </div>
 
   <script>
@@ -270,7 +320,7 @@
       if (tg) { tg.ready(); tg.expand(); }
     } catch (_) {}
 
-    const ASSET_VER = 'v34';
+    const ASSET_VER = 'v35';
     const FIXED_STRENGTH = 1.5;
 
     const IMAGE_FILES = {
@@ -331,6 +381,8 @@
     const tmpCtx = tmpCanvas.getContext('2d');
     const maskCanvas = document.createElement('canvas');
     const maskCtx = maskCanvas.getContext('2d');
+    const outCanvas = document.createElement('canvas');
+    const outCtx = outCanvas.getContext('2d');
 
     const camGate = document.getElementById('camGate');
     const gateEnableBtn = document.getElementById('gateEnableBtn');
@@ -345,6 +397,9 @@
     const digitalRow = document.getElementById('digitalRow');
     const addRow = document.getElementById('addRow');
     const srcRow = document.getElementById('srcRow');
+    const bottomRow = document.getElementById('bottomRow');
+    const splitToggle = document.getElementById('splitToggle');
+    const splitLine = document.getElementById('splitLine');
 
     let sourceType = 'demo';
     let facingMode = 'environment';
@@ -352,6 +407,8 @@
     let progDesign = 'p1';
     let digitalDesign = 'mono';
     let officeAdd = 1.0;
+    let splitEnabled = false;
+    let splitRatio = 0.5;
     let stream = null;
 
     const MODE_TITLES = {
@@ -376,6 +433,16 @@
       digi: 'Digi',
       pc: 'ПК'
     };
+
+    function isSplitForbidden(mode) {
+      return mode === 'office' || mode === 'reading' || mode === 'progressive' || mode === 'digital';
+    }
+
+    function setSplit(enabled) {
+      splitEnabled = enabled && !isSplitForbidden(currentMode);
+      splitToggle.classList.toggle('active', splitEnabled);
+      splitLine.style.display = splitEnabled ? 'block' : 'none';
+    }
 
     function updateBadge(notice = '') {
       let title = MODE_TITLES[currentMode] || currentMode;
@@ -475,11 +542,17 @@
       const isReading = mode === 'reading';
       const isProg = mode === 'progressive';
       const isDigital = mode === 'digital';
+      const hideSplit = isSplitForbidden(mode);
 
       addRow.classList.toggle('hidden', !isOffice);
       progRow.classList.toggle('hidden', !isProg);
       digitalRow.classList.toggle('hidden', !isDigital);
       srcRow.classList.toggle('hidden', isReading || isProg || isDigital);
+
+      bottomRow.classList.toggle('hidden', hideSplit);
+      if (hideSplit && splitEnabled) {
+        setSplit(false);
+      }
 
       updateBadge();
     }
@@ -876,9 +949,17 @@
       const h = Math.max(1, Math.floor(rect.height * dpr));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w; canvas.height = h;
+        outCanvas.width = w; outCanvas.height = h;
       }
 
       renderMode(ctx, w, h, currentMode, FIXED_STRENGTH);
+
+      if (splitEnabled && !isSplitForbidden(currentMode)) {
+        const cmp = currentMode === 'free' ? 'sph' : 'free';
+        renderMode(outCtx, w, h, cmp, FIXED_STRENGTH);
+        const cutX = Math.floor(w * splitRatio);
+        ctx.drawImage(outCanvas, 0, 0, cutX, h, 0, 0, cutX, h);
+      }
       requestAnimationFrame(loop);
     }
 
@@ -929,6 +1010,28 @@
         officeAdd = parseFloat(btn.dataset.add);
         updateBadge();
       });
+    });
+
+    splitToggle.addEventListener('click', () => {
+      if (isSplitForbidden(currentMode)) return;
+      setSplit(!splitEnabled);
+    });
+
+    function updateSplit(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      splitRatio = Math.max(0.1, Math.min(0.9, (clientX - rect.left) / rect.width));
+      splitLine.style.left = `${splitRatio * 100}%`;
+    }
+
+    splitLine.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const onMove = ev => updateSplit(ev.clientX);
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
     });
 
     loop();
