@@ -78,12 +78,18 @@
       background: var(--panel);
       border: 1px solid rgba(255,255,255,0.14);
       border-radius: 12px;
-      padding: 8px 11px;
-      font-size: 11.5px;
-      line-height: 1.35;
+      padding: 8px 12px;
+      font-size: 12px;
+      line-height: 1.3;
       max-width: 74%;
     }
-    .badge strong { display: block; font-size: 13px; margin-bottom: 2px; }
+    .badge strong { display: block; font-size: 13.5px; font-weight: 700; }
+    .badge-hint {
+      display: block;
+      margin-top: 2px;
+      font-size: 10.5px;
+      color: var(--muted);
+    }
     .top-actions { display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
     .btn-icon {
       background: var(--panel);
@@ -234,8 +240,7 @@
 
     <div class="hud-top">
       <div class="badge" id="infoBadge">
-        <strong>Сферична лінза</strong>
-        Статична схема · Камера: глибоке розмиття поза центром
+        <strong>Сфера</strong>
       </div>
       <div class="top-actions">
         <button class="btn-icon active" id="camBtn">Увімкнути камеру</button>
@@ -298,7 +303,7 @@
       if (tg) { tg.ready(); tg.expand(); }
     } catch (_) {}
 
-    const ASSET_VER = 'v30';
+    const ASSET_VER = 'v31';
     const FIXED_STRENGTH = 1.5;
 
     const IMAGE_FILES = {
@@ -390,27 +395,27 @@
     let splitRatio = 0.5;
     let stream = null;
 
-    const MODE_INFO = {
-      sph: ['Сферична лінза', 'Вузький чіткий центр; глибоке розмиття по краях'],
-      as: ['Асферична лінза', 'Ширша зона чіткого зору; м\'якше розмиття по краях'],
-      free: ['ZEISS Free', 'Рівна чіткість по всій поверхні лінзи'],
-      office: ['ZEISS Office Lens (талія)', 'Коридор звужується зі зростанням Add'],
-      reading: ['Окуляри для читання', 'Чітка лише книга внизу; ПК і людина розмиті'],
-      myocare: ['ZEISS MyoCare (контроль міопії)', 'Кільця (b) стримують видовження ока; центр (a) чіткий'],
-      progressive: ['Прогресивні лінзи', 'Далека, середня та близька дистанції в одних окулярах'],
-      digital: ['Digital', 'Порівняння Моно, Digi та ПК']
+    const MODE_TITLES = {
+      sph: 'Сфера',
+      as: 'Асфера',
+      free: 'Free',
+      office: 'Офісна',
+      reading: 'Читання',
+      myocare: 'MyoCare',
+      progressive: 'Прогресивні',
+      digital: 'Digital'
     };
 
-    const PROG_LABELS = {
-      p1: 'P1 · Базовий дизайн',
-      p2: 'P2 · Стандартний дизайн',
-      p3: 'P3 · Преміум-дизайн'
+    const PROG_SHORT = {
+      p1: 'P1',
+      p2: 'P2',
+      p3: 'P3'
     };
 
-    const DIGITAL_LABELS = {
-      mono: 'Моно · Лише далека відстань',
-      digi: 'Digi · Комфортний зір',
-      pc: 'ПК · Комфорт за монітором'
+    const DIGITAL_SHORT = {
+      mono: 'Моно',
+      digi: 'Digi',
+      pc: 'ПК'
     };
 
     function setSplit(enabled) {
@@ -419,23 +424,18 @@
       splitLine.style.display = splitEnabled ? 'block' : 'none';
     }
 
-    function updateBadge(note = '') {
-      const [t, d] = MODE_INFO[currentMode];
-      let srcLabel = sourceType === 'camera' ? ' · Камера' : ' · Картинка';
-      let extra = '';
+    function updateBadge(notice = '') {
+      let title = MODE_TITLES[currentMode] || currentMode;
       let keyToCheck = null;
 
-      if (currentMode === 'reading' || currentMode === 'progressive' || currentMode === 'digital') {
-        srcLabel = ' · Статика';
-      }
       if (currentMode === 'office') {
-        extra = ` · Add +${officeAdd.toFixed(2)}`;
+        title += ` · Add +${officeAdd.toFixed(2)}`;
         keyToCheck = 'office';
       } else if (currentMode === 'progressive') {
-        extra = ` · ${PROG_LABELS[progDesign]}`;
+        title += ` · ${PROG_SHORT[progDesign]}`;
         keyToCheck = progDesign;
       } else if (currentMode === 'digital') {
-        extra = ` · ${DIGITAL_LABELS[digitalDesign]}`;
+        title += ` · ${DIGITAL_SHORT[digitalDesign]}`;
         keyToCheck = digitalDesign;
       } else if (currentMode === 'reading') {
         keyToCheck = 'office';
@@ -443,17 +443,20 @@
         keyToCheck = currentMode;
       }
 
-      let hint = '';
-      if (keyToCheck && images[keyToCheck] && !images[keyToCheck].loaded) {
-        hint = ` (очікується ${IMAGE_FILES[keyToCheck]?.[0] || 'файл'})`;
+      let hint = notice;
+      if (!hint && keyToCheck && images[keyToCheck] && !images[keyToCheck].loaded) {
+        hint = `Немає ${IMAGE_FILES[keyToCheck]?.[0] || 'файлу'}`;
       }
-      badge.innerHTML = `<strong>${t}${extra}${srcLabel}</strong>${note || d}${hint}`;
+
+      badge.innerHTML = hint
+        ? `<strong>${title}</strong><span class="badge-hint">${hint}</span>`
+        : `<strong>${title}</strong>`;
     }
 
     async function enableCamera() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         camGate.classList.add('hidden');
-        updateBadge('Браузер не підтримує камеру. Відкрийте в Safari/Chrome.');
+        updateBadge('Камера недоступна');
         return;
       }
       if (stream) {
@@ -472,14 +475,14 @@
         camBtn.textContent = 'Картинка';
         camBtn.classList.remove('active');
         syncSrcButtons();
-        updateBadge('Камеру увімкнено');
+        updateBadge();
       } catch (err) {
         sourceType = 'demo';
         camGate.classList.add('hidden');
         camBtn.textContent = 'Увімкнути камеру';
         camBtn.classList.add('active');
         syncSrcButtons();
-        updateBadge('Доступ до камери не надано (' + (err.name || 'помилка') + ').');
+        updateBadge('Камеру не дозволено');
       }
     }
 
@@ -671,7 +674,7 @@
         if (item && item.loaded) {
           drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
         } else {
-          drawFallbackCard(w, h, `Digital · ${digitalDesign.toUpperCase()}`, fallbackName);
+          drawFallbackCard(w, h, `Digital · ${DIGITAL_SHORT[digitalDesign]}`, fallbackName);
         }
         targetCtx.drawImage(srcCanvas, 0, 0, w, h);
         return;
@@ -688,7 +691,7 @@
           const zoom = progDesign === 'p3' ? 0.88 : 1.0;
           drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h, zoom);
         } else {
-          drawFallbackCard(w, h, `Прогресивні лінзи (${progDesign.toUpperCase()})`, fallbackName);
+          drawFallbackCard(w, h, `Прогресивні · ${PROG_SHORT[progDesign]}`, fallbackName);
         }
         targetCtx.drawImage(srcCanvas, 0, 0, w, h);
         return;
@@ -699,7 +702,7 @@
         if (off && off.loaded) {
           drawCoverSource(srcCtx, off.img, off.img.naturalWidth, off.img.naturalHeight, w, h);
         } else {
-          drawFallbackCard(w, h, 'Окуляри для читання', 'IMG_0718.png');
+          drawFallbackCard(w, h, 'Читання', 'IMG_0718.png');
         }
         targetCtx.drawImage(srcCanvas, 0, 0, w, h);
 
@@ -726,7 +729,7 @@
           if (item && item.loaded) {
             drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
           } else {
-            drawFallbackCard(w, h, 'ZEISS MyoCare', 'IMG_0720.jpeg');
+            drawFallbackCard(w, h, 'MyoCare', 'IMG_0720.jpeg');
           }
           targetCtx.drawImage(srcCanvas, 0, 0, w, h);
           return;
@@ -735,7 +738,7 @@
         if (mode === 'sph' || mode === 'as' || mode === 'free') {
           const item = images[mode];
           const fallbackName = IMAGE_FILES[mode]?.[0] || 'image.png';
-          const title = MODE_INFO[mode]?.[0] || mode;
+          const title = MODE_TITLES[mode] || mode;
           if (item && item.loaded) {
             drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
           } else {
@@ -750,7 +753,7 @@
           if (item && item.loaded) {
             drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
           } else {
-            drawFallbackCard(w, h, 'Офісна лінза', 'IMG_0718.png');
+            drawFallbackCard(w, h, 'Офісна', 'IMG_0718.png');
           }
           targetCtx.drawImage(srcCanvas, 0, 0, w, h);
 
