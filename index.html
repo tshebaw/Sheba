@@ -303,7 +303,7 @@
       if (tg) { tg.ready(); tg.expand(); }
     } catch (_) {}
 
-    const ASSET_VER = 'v31';
+    const ASSET_VER = 'v33';
     const FIXED_STRENGTH = 1.5;
 
     const IMAGE_FILES = {
@@ -895,16 +895,16 @@
 
       const isSph = mode === 'sph';
       const minSide = Math.min(w, h);
-      const sharpR = minSide * (isSph ? 0.23 : 0.35);
-      const fullBlurR = minSide * (isSph ? 0.34 : 0.56);
+      const sharpR = minSide * (isSph ? 0.21 : 0.31);
+      const fullBlurR = minSide * (isSph ? 0.31 : 0.48);
 
       targetCtx.drawImage(srcCanvas, 0, 0, w, h);
-      buildHeavyBlur(w, h, isSph ? 4 : 2, (isSph ? 36 : 18) * strength);
+      buildHeavyBlur(w, h, isSph ? 6 : 4, (isSph ? 68 : 42) * strength);
 
       maskCtx.clearRect(0, 0, w, h);
       const grad = maskCtx.createRadialGradient(w * 0.5, h * 0.5, sharpR, w * 0.5, h * 0.5, fullBlurR);
       grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(0.28, `rgba(0,0,0,${isSph ? 0.98 : 0.72})`);
+      grad.addColorStop(0.14, 'rgba(0,0,0,1)');
       grad.addColorStop(1, 'rgba(0,0,0,1)');
       maskCtx.fillStyle = grad;
       maskCtx.fillRect(0, 0, w, h);
@@ -914,9 +914,15 @@
       blurCtx.globalCompositeOperation = 'source-over';
       targetCtx.drawImage(blurCanvas, 0, 0);
 
+      const vig = targetCtx.createRadialGradient(w * 0.5, h * 0.5, sharpR * 1.05, w * 0.5, h * 0.5, Math.max(w, h) * 0.62);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, isSph ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.14)');
+      targetCtx.fillStyle = vig;
+      targetCtx.fillRect(0, 0, w, h);
+
       if (showGuides) {
         targetCtx.save();
-        targetCtx.strokeStyle = 'rgba(255,255,255,0.55)';
+        targetCtx.strokeStyle = 'rgba(255,255,255,0.65)';
         targetCtx.lineWidth = 1.5;
         targetCtx.beginPath();
         targetCtx.arc(w * 0.5, h * 0.5, sharpR, 0, Math.PI * 2);
