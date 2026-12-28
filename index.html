@@ -12,6 +12,7 @@
       --accent: #0078d7;
       --myocare: #0d9488;
       --prog: #2563eb;
+      --digital: #7c3aed;
       --text: #f3f6fa;
       --muted: #9aa7b8;
     }
@@ -150,12 +151,12 @@
     }
     .special-row {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       gap: 6px;
     }
-    .myocare-btn, .prog-btn {
+    .myocare-btn, .prog-btn, .digital-btn {
       border-radius: 9px;
-      padding: 7px 8px;
+      padding: 7px 6px;
       font-size: 10.5px;
       font-weight: 700;
       cursor: pointer;
@@ -182,11 +183,21 @@
       color: #fff;
       border-color: #93c5fd;
     }
-    .modes, .add-row, .prog-row, .src-row { display: grid; gap: 6px; }
+    .digital-btn {
+      background: rgba(124, 58, 237, 0.18);
+      color: #ddd6fe;
+      border: 1px solid rgba(167, 139, 250, 0.48);
+    }
+    .digital-btn.active {
+      background: var(--digital);
+      color: #fff;
+      border-color: #c4b5fd;
+    }
+    .modes, .add-row, .prog-row, .digital-row, .src-row { display: grid; gap: 6px; }
     .modes { grid-template-columns: repeat(5, 1fr); }
     .add-row, .prog-row { grid-template-columns: repeat(3, 1fr); }
-    .src-row { grid-template-columns: repeat(2, 1fr); }
-    .mode-btn, .add-btn, .p-btn, .chip-btn, .src-btn {
+    .digital-row, .src-row { grid-template-columns: repeat(2, 1fr); }
+    .mode-btn, .add-btn, .p-btn, .d-btn, .chip-btn, .src-btn {
       background: rgba(255,255,255,0.07);
       color: var(--text);
       border: 1px solid rgba(255,255,255,0.16);
@@ -198,13 +209,12 @@
       text-align: center;
       line-height: 1.2;
     }
-    .mode-btn.active, .add-btn.active, .p-btn.active, .src-btn.active {
+    .mode-btn.active, .add-btn.active, .p-btn.active, .d-btn.active, .src-btn.active {
       background: var(--accent);
       border-color: #5cb0ff;
     }
     .chip-btn.active { border-color: #5cb0ff; color: #fff; background: rgba(0,120,215,0.32); }
     .row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
-    input[type="range"] { flex: 1; }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -241,7 +251,8 @@
   <div class="controls">
     <div class="special-row">
       <button class="myocare-btn" id="myocareBtn" data-mode="myocare">MyoCare (міопія)</button>
-      <button class="prog-btn" id="progBtn" data-mode="progressive">Прогресивні лінзи</button>
+      <button class="prog-btn" id="progBtn" data-mode="progressive">Прогресивні</button>
+      <button class="digital-btn" id="digitalBtn" data-mode="digital">Digital</button>
     </div>
 
     <div class="modes">
@@ -258,6 +269,11 @@
       <button class="p-btn" data-p="p3">P3 · Преміум</button>
     </div>
 
+    <div class="digital-row hidden" id="digitalRow">
+      <button class="d-btn active" data-d="mono">Моно</button>
+      <button class="d-btn" data-d="digi">Digi</button>
+    </div>
+
     <div class="src-row" id="srcRow">
       <button class="src-btn active" data-src="demo">Картинка</button>
       <button class="src-btn" data-src="camera">Камера</button>
@@ -270,8 +286,6 @@
     </div>
 
     <div class="row">
-      <span>Розмиття <b id="strengthVal">×1.5</b></span>
-      <input type="range" id="strength" min="0.5" max="2.0" step="0.1" value="1.5" />
       <button class="chip-btn active" id="guideToggle">Контур</button>
       <button class="chip-btn" id="splitToggle">50/50</button>
     </div>
@@ -283,7 +297,8 @@
       if (tg) { tg.ready(); tg.expand(); }
     } catch (_) {}
 
-    const ASSET_VER = 'v28';
+    const ASSET_VER = 'v29';
+    const FIXED_STRENGTH = 1.5;
 
     const IMAGE_FILES = {
       sph: ['IMG_0850.png', 'IMG_0711.png', 'sph.png'],
@@ -299,7 +314,9 @@
       myocare: ['IMG_0720.jpeg', 'IMG_0720.png', 'myocare.jpg', 'myocare.png', 'IMG_0851.png'],
       p1: ['IMG_0856.png', 'P1.png'],
       p2: ['IMG_0855.png', 'P2.png'],
-      p3: ['IMG_0854.png', 'P3.png']
+      p3: ['IMG_0854.png', 'P3.png'],
+      mono: ['IMG_0858.png', 'mono.png'],
+      digi: ['IMG_0857.png', 'digi.png']
     };
 
     const images = {};
@@ -351,19 +368,20 @@
     const switchCamBtn = document.getElementById('switchCam');
     const myocareBtn = document.getElementById('myocareBtn');
     const progBtn = document.getElementById('progBtn');
+    const digitalBtn = document.getElementById('digitalBtn');
     const progRow = document.getElementById('progRow');
+    const digitalRow = document.getElementById('digitalRow');
     const addRow = document.getElementById('addRow');
     const srcRow = document.getElementById('srcRow');
     const guideToggle = document.getElementById('guideToggle');
     const splitToggle = document.getElementById('splitToggle');
     const splitLine = document.getElementById('splitLine');
-    const strengthInput = document.getElementById('strength');
-    const strengthVal = document.getElementById('strengthVal');
 
     let sourceType = 'demo';
     let facingMode = 'environment';
     let currentMode = 'sph';
     let progDesign = 'p1';
+    let digitalDesign = 'mono';
     let officeAdd = 1.0;
     let showGuides = true;
     let splitEnabled = false;
@@ -377,13 +395,19 @@
       office: ['ZEISS Office Lens (талія)', 'Коридор звужується зі зростанням Add'],
       reading: ['Окуляри для читання', 'Чітка лише книга внизу; ПК і людина розмиті'],
       myocare: ['ZEISS MyoCare (контроль міопії)', 'Кільця (b) стримують видовження ока; центр (a) чіткий'],
-      progressive: ['Прогресивні лінзи', 'Далека, середня та близька дистанції в одних окулярах']
+      progressive: ['Прогресивні лінзи', 'Далека, середня та близька дистанції в одних окулярах'],
+      digital: ['Digital', 'Порівняння Моно та Digi']
     };
 
     const PROG_LABELS = {
       p1: 'P1 · Базовий дизайн',
       p2: 'P2 · Стандартний дизайн',
       p3: 'P3 · Преміум-дизайн'
+    };
+
+    const DIGITAL_LABELS = {
+      mono: 'Моно · Лише далека відстань',
+      digi: 'Digi · Комфортний зір'
     };
 
     function setSplit(enabled) {
@@ -396,22 +420,29 @@
       const [t, d] = MODE_INFO[currentMode];
       let srcLabel = sourceType === 'camera' ? ' · Камера' : ' · Картинка';
       let extra = '';
-      if (currentMode === 'reading' || currentMode === 'progressive') {
+      let keyToCheck = null;
+
+      if (currentMode === 'reading' || currentMode === 'progressive' || currentMode === 'digital') {
         srcLabel = ' · Статика';
       }
-      if (currentMode === 'office') extra = ` · Add +${officeAdd.toFixed(2)}`;
-      if (currentMode === 'progressive') extra = ` · ${PROG_LABELS[progDesign]}`;
+      if (currentMode === 'office') {
+        extra = ` · Add +${officeAdd.toFixed(2)}`;
+        keyToCheck = 'office';
+      } else if (currentMode === 'progressive') {
+        extra = ` · ${PROG_LABELS[progDesign]}`;
+        keyToCheck = progDesign;
+      } else if (currentMode === 'digital') {
+        extra = ` · ${DIGITAL_LABELS[digitalDesign]}`;
+        keyToCheck = digitalDesign;
+      } else if (currentMode === 'reading') {
+        keyToCheck = 'office';
+      } else if (sourceType === 'demo') {
+        keyToCheck = currentMode;
+      }
 
       let hint = '';
-      if (currentMode === 'progressive') {
-        if (images[progDesign] && !images[progDesign].loaded) {
-          hint = ` (очікується ${IMAGE_FILES[progDesign]?.[0] || 'файл'})`;
-        }
-      } else if (sourceType === 'demo' || currentMode === 'reading') {
-        const key = currentMode === 'reading' ? 'office' : currentMode;
-        if (images[key] && !images[key].loaded) {
-          hint = ` (очікується ${IMAGE_FILES[key]?.[0] || 'файл'})`;
-        }
+      if (keyToCheck && images[keyToCheck] && !images[keyToCheck].loaded) {
+        hint = ` (очікується ${IMAGE_FILES[keyToCheck]?.[0] || 'файл'})`;
       }
       badge.innerHTML = `<strong>${t}${extra}${srcLabel}</strong>${note || d}${hint}`;
     }
@@ -479,14 +510,17 @@
       });
       myocareBtn.classList.toggle('active', mode === 'myocare');
       progBtn.classList.toggle('active', mode === 'progressive');
+      digitalBtn.classList.toggle('active', mode === 'digital');
 
       const isOffice = mode === 'office';
       const isReading = mode === 'reading';
       const isProg = mode === 'progressive';
+      const isDigital = mode === 'digital';
 
       addRow.classList.toggle('hidden', !isOffice);
       progRow.classList.toggle('hidden', !isProg);
-      srcRow.classList.toggle('hidden', isReading || isProg);
+      digitalRow.classList.toggle('hidden', !isDigital);
+      srcRow.classList.toggle('hidden', isReading || isProg || isDigital);
 
       // У гілці офісної лінзи кнопку 50/50 приховуємо та вимикаємо спліт
       splitToggle.classList.toggle('hidden', isOffice);
@@ -497,8 +531,8 @@
       updateBadge();
     }
 
-    function drawCoverSource(targetCtx, source, sw, sh, w, h) {
-      const scale = Math.max(w / sw, h / sh);
+    function drawCoverSource(targetCtx, source, sw, sh, w, h, zoom = 1.0) {
+      const scale = Math.max(w / sw, h / sh) * zoom;
       const dw = sw * scale;
       const dh = sh * scale;
       const dx = (w - dw) * 0.5;
@@ -628,30 +662,32 @@
       maskCanvas.width = w; maskCanvas.height = h;
       const normS = Math.max(0.2, Math.min(1.0, (strength - 0.4) / 1.6));
 
+      if (mode === 'digital') {
+        const item = images[digitalDesign];
+        const fallbackName = IMAGE_FILES[digitalDesign]?.[0] || 'IMG_0858.png';
+        if (item && item.loaded) {
+          drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
+        } else {
+          drawFallbackCard(w, h, `Digital · ${digitalDesign.toUpperCase()}`, fallbackName);
+        }
+        targetCtx.drawImage(srcCanvas, 0, 0, w, h);
+        return;
+      }
+
       if (mode === 'progressive') {
         const item = images[progDesign];
         const fallbackName = IMAGE_FILES[progDesign]?.[0] || 'IMG_0856.png';
         if (item && item.loaded) {
-          drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h);
+          if (progDesign === 'p3') {
+            srcCtx.fillStyle = '#0b0e14';
+            srcCtx.fillRect(0, 0, w, h);
+          }
+          const zoom = progDesign === 'p3' ? 0.88 : 1.0;
+          drawCoverSource(srcCtx, item.img, item.img.naturalWidth, item.img.naturalHeight, w, h, zoom);
         } else {
           drawFallbackCard(w, h, `Прогресивні лінзи (${progDesign.toUpperCase()})`, fallbackName);
         }
         targetCtx.drawImage(srcCanvas, 0, 0, w, h);
-
-        if (Math.abs(strength - 1.5) > 0.05) {
-          const minSide = Math.min(w, h);
-          buildHeavyBlur(w, h, 2, 16 * strength);
-          maskCtx.clearRect(0, 0, w, h);
-          const grad = maskCtx.createRadialGradient(w * 0.5, h * 0.5, minSide * 0.25, w * 0.5, h * 0.5, minSide * 0.68);
-          grad.addColorStop(0, 'rgba(0,0,0,0)');
-          grad.addColorStop(1, `rgba(0,0,0,${Math.min(0.45, Math.abs(strength - 1.5) * 0.35)})`);
-          maskCtx.fillStyle = grad;
-          maskCtx.fillRect(0, 0, w, h);
-          blurCtx.globalCompositeOperation = 'destination-in';
-          blurCtx.drawImage(maskCanvas, 0, 0);
-          blurCtx.globalCompositeOperation = 'source-over';
-          targetCtx.drawImage(blurCanvas, 0, 0);
-        }
         return;
       }
 
@@ -690,9 +726,6 @@
             drawFallbackCard(w, h, 'ZEISS MyoCare', 'IMG_0720.jpeg');
           }
           targetCtx.drawImage(srcCanvas, 0, 0, w, h);
-          if (Math.abs(strength - 1.5) > 0.05) {
-            applyMyoCareEffect(targetCtx, w, h, strength, false);
-          }
           return;
         }
 
@@ -706,21 +739,6 @@
             drawFallbackCard(w, h, title, fallbackName);
           }
           targetCtx.drawImage(srcCanvas, 0, 0, w, h);
-
-          if (Math.abs(strength - 1.5) > 0.05) {
-            const minSide = Math.min(w, h);
-            buildHeavyBlur(w, h, 2, 16 * strength);
-            maskCtx.clearRect(0, 0, w, h);
-            const grad = maskCtx.createRadialGradient(w * 0.5, h * 0.5, minSide * 0.25, w * 0.5, h * 0.5, minSide * 0.65);
-            grad.addColorStop(0, 'rgba(0,0,0,0)');
-            grad.addColorStop(1, `rgba(0,0,0,${Math.min(0.55, Math.abs(strength - 1.5) * 0.45)})`);
-            maskCtx.fillStyle = grad;
-            maskCtx.fillRect(0, 0, w, h);
-            blurCtx.globalCompositeOperation = 'destination-in';
-            blurCtx.drawImage(maskCanvas, 0, 0);
-            blurCtx.globalCompositeOperation = 'source-over';
-            targetCtx.drawImage(blurCanvas, 0, 0);
-          }
           return;
         }
 
@@ -911,13 +929,11 @@
         outCanvas.width = w; outCanvas.height = h;
       }
 
-      const s = parseFloat(strengthInput.value);
-      strengthVal.textContent = `×${s.toFixed(1)}`;
-      renderMode(ctx, w, h, currentMode, s);
+      renderMode(ctx, w, h, currentMode, FIXED_STRENGTH);
 
       if (splitEnabled && currentMode !== 'office') {
         const cmp = currentMode === 'free' ? 'sph' : 'free';
-        renderMode(outCtx, w, h, cmp, s);
+        renderMode(outCtx, w, h, cmp, FIXED_STRENGTH);
         const cutX = Math.floor(w * splitRatio);
         ctx.drawImage(outCanvas, 0, 0, cutX, h, 0, 0, cutX, h);
       }
@@ -936,6 +952,7 @@
 
     myocareBtn.addEventListener('click', () => setMode('myocare'));
     progBtn.addEventListener('click', () => setMode('progressive'));
+    digitalBtn.addEventListener('click', () => setMode('digital'));
 
     document.querySelectorAll('.mode-btn').forEach(btn => {
       btn.addEventListener('click', () => setMode(btn.dataset.mode));
@@ -946,6 +963,15 @@
         document.querySelectorAll('.p-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         progDesign = btn.dataset.p;
+        updateBadge();
+      });
+    });
+
+    document.querySelectorAll('.d-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.d-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        digitalDesign = btn.dataset.d;
         updateBadge();
       });
     });
