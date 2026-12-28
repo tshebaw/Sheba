@@ -195,8 +195,8 @@
     }
     .modes, .add-row, .prog-row, .digital-row, .src-row { display: grid; gap: 6px; }
     .modes { grid-template-columns: repeat(5, 1fr); }
-    .add-row, .prog-row { grid-template-columns: repeat(3, 1fr); }
-    .digital-row, .src-row { grid-template-columns: repeat(2, 1fr); }
+    .add-row, .prog-row, .digital-row { grid-template-columns: repeat(3, 1fr); }
+    .src-row { grid-template-columns: repeat(2, 1fr); }
     .mode-btn, .add-btn, .p-btn, .d-btn, .chip-btn, .src-btn {
       background: rgba(255,255,255,0.07);
       color: var(--text);
@@ -272,6 +272,7 @@
     <div class="digital-row hidden" id="digitalRow">
       <button class="d-btn active" data-d="mono">Моно</button>
       <button class="d-btn" data-d="digi">Digi</button>
+      <button class="d-btn" data-d="pc">ПК</button>
     </div>
 
     <div class="src-row" id="srcRow">
@@ -297,7 +298,7 @@
       if (tg) { tg.ready(); tg.expand(); }
     } catch (_) {}
 
-    const ASSET_VER = 'v29';
+    const ASSET_VER = 'v30';
     const FIXED_STRENGTH = 1.5;
 
     const IMAGE_FILES = {
@@ -316,7 +317,8 @@
       p2: ['IMG_0855.png', 'P2.png'],
       p3: ['IMG_0854.png', 'P3.png'],
       mono: ['IMG_0858.png', 'mono.png'],
-      digi: ['IMG_0857.png', 'digi.png']
+      digi: ['IMG_0857.png', 'digi.png'],
+      pc: ['IMG_0861.png', 'pc.png']
     };
 
     const images = {};
@@ -396,7 +398,7 @@
       reading: ['Окуляри для читання', 'Чітка лише книга внизу; ПК і людина розмиті'],
       myocare: ['ZEISS MyoCare (контроль міопії)', 'Кільця (b) стримують видовження ока; центр (a) чіткий'],
       progressive: ['Прогресивні лінзи', 'Далека, середня та близька дистанції в одних окулярах'],
-      digital: ['Digital', 'Порівняння Моно та Digi']
+      digital: ['Digital', 'Порівняння Моно, Digi та ПК']
     };
 
     const PROG_LABELS = {
@@ -407,7 +409,8 @@
 
     const DIGITAL_LABELS = {
       mono: 'Моно · Лише далека відстань',
-      digi: 'Digi · Комфортний зір'
+      digi: 'Digi · Комфортний зір',
+      pc: 'ПК · Комфорт за монітором'
     };
 
     function setSplit(enabled) {
